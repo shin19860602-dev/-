@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { dayBounds, monthBounds, yearToDateBounds, pctDelta, repeatRate, findVisits, yen, visitTotal, summarizeVisits } from "@/lib/analytics";
+import { dayBounds, monthBounds, yearToDateBounds, pctDelta, repeatRate, findVisits, yen, visitTotal, visitServiceTotal, summarizeVisits } from "@/lib/analytics";
 import { jstParts, jstDate } from "@/lib/date";
 import Topbar from "../Topbar";
 import LineChart from "../charts/LineChart";
@@ -123,12 +123,12 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const visitsDelta = pctDelta(thisMonthVisits.length, lastMonthVisits.length);
   const repeatDeltaPt = repeatThis - repeatLast;
 
-  // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。店販は別項目として合算する）
+  // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。技術売上はポイント込み。店販は別項目として合算する）
   const categoryTotals = new Map<string, number>();
   let categoryProductTotal = 0;
   for (const v of thisMonthVisits) {
     const key = v.category || "未分類";
-    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + v.amount);
+    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + visitServiceTotal(v));
     categoryProductTotal += v.productAmount ?? 0;
   }
   if (categoryProductTotal > 0) categoryTotals.set("店販", categoryProductTotal);
@@ -163,17 +163,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     ),
   }));
 
-  // 月次売上推移の前年比較（技術・商品を分けて、過去6ヶ月それぞれ去年同月と比べる）
+  // 月次売上推移の前年比較（技術（ポイント込み）・商品を分けて、過去6ヶ月それぞれ去年同月と比べる）
   const monthOffsets = [5, 4, 3, 2, 1, 0];
   const serviceThisYearByMonth = monthLabels.map((m) =>
-    trendRows.filter((r) => r.date >= m.start && r.date < m.end).reduce((a, r) => a + r.amount, 0)
+    trendRows.filter((r) => r.date >= m.start && r.date < m.end).reduce((a, r) => a + visitServiceTotal(r), 0)
   );
   const productThisYearByMonth = monthLabels.map((m) =>
     trendRows.filter((r) => r.date >= m.start && r.date < m.end).reduce((a, r) => a + (r.productAmount ?? 0), 0)
   );
   const serviceLastYearByMonth = monthOffsets.map((off) => {
     const b = monthBounds(now, -off - 12);
-    return lastYearTrendRows.filter((r) => r.date >= b.start && r.date < b.end).reduce((a, r) => a + r.amount, 0);
+    return lastYearTrendRows.filter((r) => r.date >= b.start && r.date < b.end).reduce((a, r) => a + visitServiceTotal(r), 0);
   });
   const productLastYearByMonth = monthOffsets.map((off) => {
     const b = monthBounds(now, -off - 12);
@@ -444,7 +444,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
         <div className="grid-2">
           <div className="card card-pad">
-            <div className="card-title">月次売上推移（前年比較・技術売上）</div>
+            <div className="card-title">月次売上推移（前年比較・技術売上・ポイント含む）</div>
             <div className="card-sub">{scopeLabel}・過去6ヶ月</div>
             <ComparisonBars
               categories={monthLabels.map((m) => m.label)}

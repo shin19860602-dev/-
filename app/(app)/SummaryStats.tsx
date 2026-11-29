@@ -42,14 +42,17 @@ export default function SummaryStats({ summary, compare }: { summary: PeriodSumm
       </div>
 
       <div className="field">
-        <div className="field-label">技術売上合計</div>
+        <div className="field-label">技術売上合計（ポイント含む）</div>
         <div className="field-value">
           {yen(summary.serviceTotal)}
           <DeltaTag current={summary.serviceTotal} previous={compare.serviceTotal} />
         </div>
+        {summary.pointTotal !== 0 && (
+          <div style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 2 }}>うちポイント {yen(summary.pointTotal)}</div>
+        )}
       </div>
       <div className="field">
-        <div className="field-label">技術売上平均（1件）</div>
+        <div className="field-label">技術売上平均（1件・ポイント含む）</div>
         <div className="field-value">
           {yen(summary.serviceAvg)}
           <DeltaTag current={summary.serviceAvg} previous={compare.serviceAvg} />

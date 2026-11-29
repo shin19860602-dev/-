@@ -16,8 +16,10 @@ export async function monthlySalesWorkbook(month: SalesMonth, scope: string, row
   sheet.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF187F83" } };
   sheet.getRow(1).height = 38;
   sheet.mergeCells(`A2:${lastColumn}2`); sheet.getCell("A2").value = `${scope}　／　単位：円　／　日付：日本時間`;
-  sheet.mergeCells(`A3:${lastColumn}3`); sheet.getCell("A3").value = "現金・クレジット売上は技術分。商品・ポイントは別計上。経費合計＝消耗品＋駐車場代＋その他の経費。その他には仕入・HPB・光熱費等を含みます。";
+  sheet.mergeCells(`A3:${lastColumn}3`); sheet.getCell("A3").value = "現金・クレジット売上は技術分（ポイント除く）。技術売上＝現金＋クレジット＋ポイント。商品は別計上。経費合計＝消耗品＋駐車場代＋その他の経費。その他には仕入・HPB・光熱費等を含みます。";
   sheet.getCell("A3").font = { size: 10, color: { argb: "FF555555" } };
+  sheet.getCell("A3").alignment = { wrapText: true, vertical: "middle" };
+  sheet.getRow(3).height = 30;
   sheet.getRow(4).values = headers;
   sheet.getRow(4).height = 30;
   sheet.getRow(4).eachCell(cell => {

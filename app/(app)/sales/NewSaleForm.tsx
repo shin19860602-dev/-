@@ -346,7 +346,7 @@ export default function NewSaleForm({
           </div>
 
           <div>
-            <label className="form-label">技術売上合計（円・店販のみの場合は空欄でOK）</label>
+            <label className="form-label">技術売上（円・ポイント分を除いた金額・店販のみの場合は空欄でOK）</label>
             <input
               ref={amountRef}
               className="field-input"
@@ -361,7 +361,7 @@ export default function NewSaleForm({
             />
           </div>
           <div>
-            <label className="form-label">ポイント売上（円・任意・技術売上合計から自動で差し引かれます）</label>
+            <label className="form-label">ポイント売上（円・任意・上の技術売上から自動で差し引かれます。集計では技術売上に含めます）</label>
             <input
               ref={pointAmountRef}
               className="field-input"

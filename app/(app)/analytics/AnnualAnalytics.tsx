@@ -2,7 +2,7 @@ import { analyzeYear } from "@/lib/annualAnalysis";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { jstDate, jstParts } from "@/lib/date";
-import { visitTotal, yen } from "@/lib/analytics";
+import { visitServiceTotal, visitTotal, yen } from "@/lib/analytics";
 import LineChart from "../charts/LineChart";
 
 export default async function AnnualAnalytics({ year, storeId, scopeLabel, storeSlug }: {
@@ -43,7 +43,8 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
   for (const visit of visits) {
     const row = months[jstParts(visit.date).month];
     const revenue = visit.amount + (visit.productAmount ?? 0);
-    row.service += visit.amount;
+    // service は技術売上（ポイント込み）、points はその内訳。現金・カードにはポイントを含めない。
+    row.service += visitServiceTotal(visit);
     row.product += visit.productAmount ?? 0;
     row.points += visit.pointAmount ?? 0;
     row.count++;
@@ -51,7 +52,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
     else if (visit.paymentMethod === "credit") row.credit += revenue;
     else row.unknown += revenue;
     const category = visit.category || "未分類";
-    categories.set(category, (categories.get(category) ?? 0) + visit.amount);
+    categories.set(category, (categories.get(category) ?? 0) + visitServiceTotal(visit));
   }
   for (const expense of expenses) months[jstParts(expense.date).month].expense += expense.amount;
   const revenue = visits.reduce((sum, visit) => sum + visitTotal(visit), 0);
@@ -66,7 +67,8 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
     : `${current - previous > 0 ? "+" : ""}${(((current - previous) / Math.abs(previous)) * 100).toFixed(1)}%`;
   const comparisons = [
     { label: "売上（ポイント含む）", current: revenue, previous: previousRevenue, format: yen },
-    { label: "技術売上（ポイント除く）", current: visits.reduce((s, v) => s + v.amount, 0), previous: previousVisits.reduce((s, v) => s + v.amount, 0), format: yen },
+    { label: "技術売上（ポイント含む）", current: visits.reduce((s, v) => s + visitServiceTotal(v), 0), previous: previousVisits.reduce((s, v) => s + visitServiceTotal(v), 0), format: yen },
+    { label: "うち技術ポイント", current: visits.reduce((s, v) => s + (v.pointAmount ?? 0), 0), previous: previousVisits.reduce((s, v) => s + (v.pointAmount ?? 0), 0), format: yen },
     { label: "商品売上", current: visits.reduce((s, v) => s + (v.productAmount ?? 0), 0), previous: previousVisits.reduce((s, v) => s + (v.productAmount ?? 0), 0), format: yen },
     { label: "登録経費", current: expenseTotal, previous: previousExpense, format: yen },
     { label: "売上−登録経費", current: revenue - expenseTotal, previous: previousRevenue - previousExpense, format: yen },
@@ -76,7 +78,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
   ];
   const total = (key: "service" | "product" | "cash" | "credit" | "unknown" | "points") => months.reduce((sum, row) => sum + row[key], 0);
   const cards = [
-    ["年間売上（ポイント含む）", yen(revenue)], ["技術売上（ポイント除く）", yen(total("service"))], ["商品売上", yen(total("product"))],
+    ["年間売上", yen(revenue)], ["技術売上（ポイント含む）", yen(total("service"))], ["うち技術ポイント", yen(total("points"))], ["商品売上", yen(total("product"))],
     ["登録経費", yen(expenseTotal)], ["売上−登録経費", yen(revenue - expenseTotal)],
     ["来店件数", countLabel(analysis.count, analysis.imported)], ["来店顧客実人数", analysis.imported ? "集計不可（一括登録あり）" : `${customers}人`],
     ["来店1件あたり売上", analysis.imported ? "集計不可" : yen(analysis.count ? revenue / analysis.count : 0)],
@@ -86,7 +88,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
       <div className="card-title">{year}年の年間まとめ ／ {scopeLabel}</div>
       <p className="card-sub">1月1日〜12月31日の登録データを集計しています。年の途中は登録済み分の累計です。来店件数と顧客実人数は別々に表示しています。</p>
       <div className="grid-2">{cards.map(([label, value]) => <div key={label} style={{ padding: "8px 0" }}><div className="card-sub">{label}</div><strong>{value}</strong></div>)}</div>
-      <p className="card-sub">売上合計は既存の月別分析と同じく「登録技術売上＋商品売上＋ポイント」です。現金・カードにはポイントを含めません。「売上−登録経費」は登録額の差額で、給与・在庫・減価償却等を含む最終利益は会計帳簿で確認します。</p>
+      <p className="card-sub">技術売上はポイント込み（登録技術売上＋ポイント）、売上合計は「技術売上＋商品売上」です。現金・カードにはポイントを含めません。「売上−登録経費」は登録額の差額で、給与・在庫・減価償却等を含む最終利益は会計帳簿で確認します。</p>
     </div>
     <details className="card card-pad" style={{ marginTop: 16 }}>
       <summary className="card-title">前年との年間比較</summary>
@@ -98,14 +100,14 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
     <div className="card card-pad" style={{ marginTop: 16 }}>
       <div className="card-title">月別売上の推移</div>
       <LineChart categories={months.map(row => `${row.month}月`)} series={[
-        { key: "sales", label: "売上（ポイント含む）", color: "var(--accent)", values: months.map(row => row.service + row.product + row.points) },
+        { key: "sales", label: "売上合計", color: "var(--accent)", values: months.map(row => row.service + row.product) },
         { key: "previous", label: `${year - 1}年の売上`, color: "var(--text-dim)", values: previousMonths },
       ]} unit="円" valueFormatter={yen} />
     </div>
     <div className="card card-pad" style={{ marginTop: 16 }}>
       <div className="card-title">月ごとの前年同月比較</div>
       <div className="table-wrap"><table><thead><tr><th>月</th><th>{year}年の売上</th><th>{year - 1}年の売上</th><th>前年差</th><th>前年同月比</th></tr></thead><tbody>{months.map((row, index) => {
-        const current = row.service + row.product + row.points;
+        const current = row.service + row.product;
         const previous = previousMonths[index];
         return <tr key={row.month}><td data-label="月">{row.month}月</td><td data-label={`${year}年の売上`}>{yen(current)}</td><td data-label={`${year - 1}年の売上`}>{yen(previous)}</td><td data-label="前年差">{current > previous ? "+" : ""}{yen(current - previous)}</td><td data-label="前年同月比">{change(current, previous)}</td></tr>;
       })}</tbody></table></div>
@@ -120,15 +122,15 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
         </select></label>
         <button type="submit" className="btn-primary">この年の内訳を見る</button>
       </form>
-      <div className="table-wrap"><table><thead><tr>{["月", "技術売上", "商品売上", "売上合計", "現金（商品含む）", "カード（商品含む）", "支払方法未登録", "ポイント", "登録経費", "来店件数", "来店単価"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+      <div className="table-wrap"><table><thead><tr>{["月", "技術売上（ポイント含む）", "商品売上", "売上合計", "現金（商品含む）", "カード（商品含む）", "支払方法未登録", "うち技術ポイント", "登録経費", "来店件数", "来店単価"].map(label => <th key={label}>{label}</th>)}</tr></thead>
         <tbody>{months.map(row => {
           const query = new URLSearchParams({ month: `${year}-${String(row.month).padStart(2, "0")}` });
           if (storeSlug) query.set("store", storeSlug);
-          const sales = row.service + row.product + row.points;
+          const sales = row.service + row.product;
           return <tr key={row.month}><td data-label="月"><Link href={`/analytics?${query}`}>{row.month}月</Link></td>{[
-            ["技術売上", yen(row.service)], ["商品売上", yen(row.product)], ["売上合計", yen(sales)],
+            ["技術売上（ポイント含む）", yen(row.service)], ["商品売上", yen(row.product)], ["売上合計", yen(sales)],
             ["現金（商品含む）", yen(row.cash)], ["カード（商品含む）", yen(row.credit)], ["支払方法未登録", yen(row.unknown)],
-            ["ポイント", yen(row.points)], ["登録経費", yen(row.expense)], ["来店件数", countLabel(analysis.months[row.month - 1].count, analysis.months[row.month - 1].imported)],
+            ["うち技術ポイント", yen(row.points)], ["登録経費", yen(row.expense)], ["来店件数", countLabel(analysis.months[row.month - 1].count, analysis.months[row.month - 1].imported)],
             ["来店単価", analysis.months[row.month - 1].imported ? "集計不可" : yen(row.count ? sales / row.count : 0)],
           ].map(([label, value]) => <td key={label} data-label={label}>{value}</td>)}</tr>;
         })}</tbody>
@@ -152,7 +154,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
         const own = visits.filter(visit => visit.storeId === store.id);
         return <p key={store.id}>{store.name}　<strong>{yen(own.reduce((sum, visit) => sum + visitTotal(visit), 0))}</strong> ／ {countLabel(analyzeYear(own).count, analyzeYear(own).imported)}</p>;
       })}</div>
-      <div className="card card-pad"><div className="card-title">技術カテゴリ別の年間売上</div>{[...categories].sort((a, b) => b[1] - a[1]).map(([label, value]) => <p key={label}>{label}　<strong>{yen(value)}</strong></p>)}{!categories.size && <p>この年の記録はまだありません。</p>}</div>
+      <div className="card card-pad"><div className="card-title">技術カテゴリ別の年間売上（ポイント含む）</div>{[...categories].sort((a, b) => b[1] - a[1]).map(([label, value]) => <p key={label}>{label}　<strong>{yen(value)}</strong></p>)}{!categories.size && <p>この年の記録はまだありません。</p>}</div>
     </div>
   </>;
 }

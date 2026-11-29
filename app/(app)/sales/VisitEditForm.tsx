@@ -60,7 +60,7 @@ export default function VisitEditForm({ visit, storeKind, onDone }: { visit: Edi
         <input className="field-input" name="menuName" defaultValue={visit.menuName} />
       </div>
       <div>
-        <label className="form-label">技術売上（円）</label>
+        <label className="form-label">技術売上（円・ポイント分を除いた金額）</label>
         <input
           className="field-input"
           name="amount"
@@ -89,7 +89,7 @@ export default function VisitEditForm({ visit, storeKind, onDone }: { visit: Edi
         </div>
       </div>
       <div>
-        <label className="form-label">ポイント売上（任意）</label>
+        <label className="form-label">ポイント売上（任意・集計では技術売上に含めます）</label>
         <input
           className="field-input"
           name="pointAmount"

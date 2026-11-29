@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { dayBounds, monthBounds, sameDayBounds, findVisits, yen, visitTotal, pctDelta } from "@/lib/analytics";
+import { dayBounds, monthBounds, sameDayBounds, findVisits, yen, visitTotal, pctDelta, visitServiceTotal } from "@/lib/analytics";
 import { jstParts } from "@/lib/date";
 import Topbar from "../Topbar";
 import SalesFilters from "./SalesFilters";
@@ -89,7 +89,8 @@ export default async function SalesPage({
   const todayTotal = todayVisits.reduce((a, v) => a + visitTotal(v), 0);
   const todayPayments = paymentTotals(todayVisits);
   const periodPayments = paymentTotals(visits);
-  const todayServiceTotal = todayVisits.reduce((a, v) => a + v.amount, 0);
+  // 技術売上はポイント込み。ポイントは技術売上の内訳として表示し、合計には再加算しない。
+  const todayServiceTotal = todayVisits.reduce((a, v) => a + visitServiceTotal(v), 0);
   const todayProductTotal = todayVisits.reduce((a, v) => a + (v.productAmount ?? 0), 0);
   const todayPointTotal = todayVisits.reduce((a, v) => a + (v.pointAmount ?? 0), 0);
   const { customerCount: todayCustomerCount, counts: todayGenderCounts } = genderBreakdown(todayVisits);
@@ -144,24 +145,23 @@ export default async function SalesPage({
               </div>
             </div>
             <div className="field">
-              <div className="field-label">技術売上合計</div>
+              <div className="field-label">技術売上合計（ポイント含む）</div>
               <div className="field-value">{yen(todayServiceTotal)}</div>
+              {todayPointTotal !== 0 && (
+                <div style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 2 }}>うちポイント {yen(todayPointTotal)}</div>
+              )}
             </div>
             <div className="field">
               <div className="field-label">商品売上合計</div>
               <div className="field-value">{yen(todayProductTotal)}</div>
-            </div>
-            <div className="field">
-              <div className="field-label">ポイント売上合計</div>
-              <div className="field-value">{yen(todayPointTotal)}</div>
             </div>
           </div>
 
           <div className="card-sub" style={{ marginTop: 10 }}>
             合計 <strong style={{ color: "var(--text)" }}>{yen(todayTotal)}</strong>（{todayVisits.length}件）
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6 }}>
-              <span>現金売上（技術＋店販） <strong>{yen(todayPayments.cash)}</strong></span>
-              <span>クレジット売上（技術＋店販） <strong>{yen(todayPayments.credit)}</strong></span>
+              <span>現金売上（技術＋店販・ポイント除く） <strong>{yen(todayPayments.cash)}</strong></span>
+              <span>クレジット売上（技術＋店販・ポイント除く） <strong>{yen(todayPayments.credit)}</strong></span>
               {todayPayments.unknown !== 0 && <span>支払方法未登録 {yen(todayPayments.unknown)}</span>}
             </div>
             <span style={{ marginLeft: 10 }}>
@@ -207,8 +207,8 @@ export default async function SalesPage({
           <span className="card-sub" style={{ margin: 0 }}>
             合計 <strong style={{ color: "var(--text)" }}>{yen(totalAmount)}</strong>（{visits.length}件）
             <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6 }}>
-              <span>現金売上（技術＋店販） <strong>{yen(periodPayments.cash)}</strong></span>
-              <span>クレジット売上（技術＋店販） <strong>{yen(periodPayments.credit)}</strong></span>
+              <span>現金売上（技術＋店販・ポイント除く） <strong>{yen(periodPayments.cash)}</strong></span>
+              <span>クレジット売上（技術＋店販・ポイント除く） <strong>{yen(periodPayments.credit)}</strong></span>
               {periodPayments.unknown !== 0 && <span>支払方法未登録 {yen(periodPayments.unknown)}</span>}
             </span>
           </span>

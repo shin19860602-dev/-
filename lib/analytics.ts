@@ -86,9 +86,16 @@ export function niceMax(value: number): number {
 
 export const yen = (n: number) => `¥${Math.round(n).toLocaleString("ja-JP")}`;
 
-// 施術金額＋店販金額＋ポイント売上の合計（売上として集計する際は常にこちらを使う）
+// 技術売上（ポイント込み）。Visit.amount はポイント分を除いた登録額、pointAmount は技術売上のポイント分。
+// 保存データは変えず、表示・集計の側で amount + pointAmount を技術売上として扱う。
+export function visitServiceTotal(v: { amount: number; pointAmount?: number | null }): number {
+  return v.amount + (v.pointAmount ?? 0);
+}
+
+// 売上合計＝技術売上（ポイント込み）＋商品売上（売上として集計する際は常にこちらを使う）。
+// ポイントは技術売上に含まれているため、ここで別に足し直さないこと。
 export function visitTotal(v: { amount: number; productAmount?: number | null; pointAmount?: number | null }): number {
-  return v.amount + (v.productAmount ?? 0) + (v.pointAmount ?? 0);
+  return visitServiceTotal(v) + (v.productAmount ?? 0);
 }
 
 export function summarizeVisits(
@@ -103,9 +110,11 @@ export function summarizeVisits(
     genderCounts.set(key, (genderCounts.get(key) ?? 0) + 1);
   }
 
-  const serviceTotal = visits.reduce((a, v) => a + v.amount, 0);
+  // serviceTotal はポイント込みの技術売上。pointTotal はその内訳（うちポイント）で、合計に再加算しない。
+  const serviceTotal = visits.reduce((a, v) => a + visitServiceTotal(v), 0);
   const productTotal = visits.reduce((a, v) => a + (v.productAmount ?? 0), 0);
   const pointTotal = visits.reduce((a, v) => a + (v.pointAmount ?? 0), 0);
+  const total = serviceTotal + productTotal;
   const visitCount = visits.length;
   const customerCount = genderByCustomer.size;
 
@@ -115,12 +124,12 @@ export function summarizeVisits(
     serviceTotal,
     productTotal,
     pointTotal,
-    total: serviceTotal + productTotal + pointTotal,
+    total,
     visitCount,
     serviceAvg: visitCount ? serviceTotal / visitCount : 0,
     productAvg: visitCount ? productTotal / visitCount : 0,
     pointAvg: visitCount ? pointTotal / visitCount : 0,
-    avgPerCustomer: customerCount ? (serviceTotal + productTotal + pointTotal) / customerCount : 0,
+    avgPerCustomer: customerCount ? total / customerCount : 0,
   };
 }
 

@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { monthBounds, pctDelta, repeatRate, yen, visitTotal } from "@/lib/analytics";
+import { monthBounds, pctDelta, repeatRate, yen, visitTotal, visitServiceTotal } from "@/lib/analytics";
 import { jstParts, jstDate } from "@/lib/date";
 import Topbar from "../Topbar";
 import LineChart from "../charts/LineChart";
@@ -104,12 +104,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     }),
   ]);
 
-  // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。店販は別項目として合算する。ポイントは売上区分であってカテゴリではないため含めない）
+  // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。技術売上はポイント込み。店販は別項目として合算する）
   const categoryTotals = new Map<string, number>();
   let productTotal = 0;
   for (const v of thisMonthVisits) {
     const key = v.category || "未分類";
-    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + v.amount);
+    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + visitServiceTotal(v));
     productTotal += v.productAmount ?? 0;
   }
   if (productTotal > 0) categoryTotals.set("店販", productTotal);
