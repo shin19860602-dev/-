@@ -1,0 +1,8 @@
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+.env*
+# ローカルDB本体とバックアップ（顧客情報を含むためGitに入れない）
+data/
+backups/
