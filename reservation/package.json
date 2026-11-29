@@ -12,7 +12,8 @@
     "restore": "tsx scripts/restore.ts",
     "test": "tsx --test tests/*.test.ts",
     "typecheck": "tsc --noEmit",
-    "db:sql": "tsx scripts/export-sql.ts"
+    "db:sql": "tsx scripts/export-sql.ts",
+    "backup:setup": "tsx scripts/setup-backup.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.1",

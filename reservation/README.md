@@ -28,6 +28,7 @@ hair salon ちゅら：re（ちゅらり）専用の「予約リクエスト」�
 | テスト | `npm test` |
 | バックアップ（サーバー停止中に） | `npm run backup` |
 | 復元（サーバー停止中に） | `npm run restore -- backups/ファイル名.tar.gz` |
+| Googleドライブへのバックアップ設定（1回だけ） | `npm run backup:setup -- "G:\マイドライブ\ちゅらり予約バックアップ"` |
 | デモデータを作り直す（今のデータは退避） | `npm run seed:demo -- --reset` |
 | 本番用SQLの表示（実行はしない） | `npm run db:sql` |
 
@@ -35,4 +36,5 @@ hair salon ちゅら：re（ちゅらり）専用の「予約リクエスト」�
 
 - `data/pgdata` フォルダ（PC内で動く PostgreSQL「PGlite」）
 - **再起動してもデータは残ります。** フォルダを消すと消えます。
+- `npm run backup:setup` をしておくと、`npm run backup` で**暗号化したバックアップ**をGoogleドライブの同期フォルダに保存します（詳しくは開発メモの「7. バックアップと復元」）。
 - `data/`・`backups/`・`.env.local` は個人情報や秘密情報を含むため Git には入りません。
