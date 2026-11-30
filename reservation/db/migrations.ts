@@ -138,4 +138,28 @@ INSERT INTO external_links (entity_type, local_key, external_system, external_id
 VALUES ('store', 'chura-re', 'sales-app', 'chura-re');
 `,
   },
+  {
+    version: "002_line",
+    sql: /* sql */ `
+-- LINE連携の準備（LINE公式APIに接続するまでは使われない）
+-- お客様が LINE アプリ内（LIFF）から予約ページを開いた場合だけ、LINEのユーザーIDを保存する。
+-- ユーザーIDは「プロバイダー」ごとに異なるため、Messaging API と LINEログインのチャネルは同じプロバイダーに作る。
+ALTER TABLE reservation_requests ADD COLUMN line_user_id text;
+ALTER TABLE schedule_slots ADD COLUMN line_user_id text;
+
+-- LINE送信の記録（二重送信の防止用）。本文や氏名は保存しない。
+CREATE TABLE line_notifications (
+  id          bigserial PRIMARY KEY,
+  slot_id     uuid NOT NULL REFERENCES schedule_slots(id),
+  kind        text NOT NULL CHECK (kind IN ('confirmed', 'changed', 'cancelled')),
+  dedupe_key  text NOT NULL UNIQUE,     -- 同じ内容のお知らせは1回だけ
+  retry_key   uuid NOT NULL,            -- LINE側の再送防止キー（失敗→再試行で同じキーを使う）
+  status      text NOT NULL CHECK (status IN ('sending', 'sent', 'failed')),
+  error_code  text,
+  actor       text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  sent_at     timestamptz
+);
+`,
+  },
 ];

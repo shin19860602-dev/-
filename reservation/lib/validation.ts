@@ -53,6 +53,7 @@ export const requestInputSchema = z.object({
   message: optionalText(500, "ご相談内容"),
   agree: z.literal(true, { message: "個人情報の取り扱いに同意してください" }),
   website: z.string().optional(), // ロボット対策のダミー欄（人には見えない）
+  lineIdToken: z.string().max(4096).optional(), // LINEアプリ内（LIFF）で開いた場合のみ。サーバーでLINEに確認する
 });
 
 export type RequestInput = z.input<typeof requestInputSchema>;
@@ -75,6 +76,7 @@ export interface ValidRequest {
   visitType: "first" | "repeat";
   message: string;
   isBot: boolean;
+  lineIdToken?: string;
 }
 
 export type ValidationResult = { ok: true; value: ValidRequest } | { ok: false; errors: Record<string, string> };
@@ -158,6 +160,7 @@ export function validateRequest(
       visitType: v.visitType,
       message: v.message,
       isBot: Boolean(v.website && v.website.length > 0),
+      lineIdToken: v.lineIdToken || undefined,
     },
   };
 }

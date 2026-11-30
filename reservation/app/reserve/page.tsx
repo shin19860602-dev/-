@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { lineConfig } from "@/lib/line";
 import { getReception, listMenus, publicMenu } from "@/lib/settings";
 import { todayJst } from "@/lib/time";
 import { Hero } from "./Decor";
@@ -34,6 +35,7 @@ export default async function ReservePage() {
               slotMinutes: reception.slotMinutes,
             }}
             today={todayJst()}
+            liffId={lineConfig().liffId}
           />
         )}
       </main>

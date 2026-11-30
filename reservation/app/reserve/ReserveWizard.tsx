@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { PublicMenu } from "@/lib/settings";
 import { addDays, formatJstDate, minutesToTime, timeToMinutes, todayJst, toJstParts, weekdayOf } from "@/lib/time";
 
@@ -27,6 +27,29 @@ function newKey(): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+// LINEアプリ内で開いた時だけ使う LIFF SDK（LINE公式の配布元から読み込む）
+type Liff = {
+  init: (o: { liffId: string }) => Promise<void>;
+  isInClient: () => boolean;
+  isLoggedIn: () => boolean;
+  getIDToken: () => string | null;
+  getProfile: () => Promise<{ displayName: string }>;
+};
+const LIFF_SDK = "https://static.line-scdn.net/liff/edge/2/sdk.js";
+
+function loadLiff(): Promise<Liff> {
+  const w = window as unknown as { liff?: Liff };
+  if (w.liff) return Promise.resolve(w.liff);
+  return new Promise((resolve, reject) => {
+    const el = document.createElement("script");
+    el.src = LIFF_SDK;
+    el.async = true;
+    el.onload = () => (w.liff ? resolve(w.liff) : reject(new Error("liff")));
+    el.onerror = () => reject(new Error("liff"));
+    document.head.appendChild(el);
+  });
+}
+
 function yen(n: number | null) {
   return n == null ? "料金は店頭でご案内" : `¥${n.toLocaleString("ja-JP")}`;
 }
@@ -38,10 +61,12 @@ export default function ReserveWizard({
   menus,
   reception,
   today,
+  liffId,
 }: {
   menus: PublicMenu[];
   reception: Reception;
   today: string;
+  liffId?: string | null;
 }) {
   const [step, setStep] = useState(0);
   const [menuId, setMenuId] = useState<number | null>(null);
@@ -56,6 +81,29 @@ export default function ReserveWizard({
   const [publicCode, setPublicCode] = useState<string | null>(null);
   const keyRef = useRef<string>("");
   const sendingRef = useRef(false);
+  const liffRef = useRef<Liff | null>(null);
+  const [lineLinked, setLineLinked] = useState(false);
+
+  // LINEアプリ内で開かれた場合だけ、LINEのお客様IDを予約に結び付ける（LINEでお知らせを送るため）
+  useEffect(() => {
+    if (!liffId) return;
+    let cancelled = false;
+    loadLiff()
+      .then(async (liff) => {
+        await liff.init({ liffId });
+        if (cancelled || !liff.isInClient() || !liff.isLoggedIn()) return;
+        liffRef.current = liff;
+        setLineLinked(true);
+        const profile = await liff.getProfile().catch(() => null);
+        if (profile && !cancelled) setInfo((p) => (p.lineName ? p : { ...p, lineName: profile.displayName.slice(0, 50) }));
+      })
+      .catch(() => {
+        /* LINE外のブラウザ等では何もしない（通常どおり受付） */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [liffId]);
 
   const menu = menus.find((m) => m.id === menuId) ?? null;
   const durationForCheck = menu?.durationMinutes ?? 30;
@@ -149,6 +197,7 @@ export default function ReserveWizard({
           visitType: info.visitType || undefined,
           agree,
           website,
+          lineIdToken: liffRef.current?.getIDToken() ?? undefined,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { publicCode?: string; errors?: Record<string, string> };
@@ -436,6 +485,7 @@ export default function ReserveWizard({
               )}
             </dl>
           </div>
+          {lineLinked && <p className="small muted">✓ LINEと連携しています。ご予約の確定はこのLINEにお知らせします。</p>}
           <div className="notice notice-sun small">
             送信すると「予約リクエスト」としてお店に届きます。<b>この時点ではまだ予約は確定していません。</b>
             空き状況を確認して、お店からLINEでご連絡します。

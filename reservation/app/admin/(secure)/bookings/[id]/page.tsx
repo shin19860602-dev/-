@@ -2,10 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { getSlot, SLOT_STATUS_LABEL } from "@/lib/reservations";
+import { getRequest, getSlot, SLOT_STATUS_LABEL } from "@/lib/reservations";
+import { alreadySent, canSend, LINE_KIND_LABEL, lineConfig, listNotices, sendBlockReason, type LineNoticeKind } from "@/lib/line";
 import { cancelledMessage, changedMessage, confirmedMessage } from "@/lib/replies";
 import { formatJstRange, toJstParts } from "@/lib/time";
-import { rescheduleAction, salonboardRegisteredAction, setSlotStatusAction } from "../../../actions";
+import { rescheduleAction, salonboardRegisteredAction, sendLineNoticeAction, setSlotStatusAction } from "../../../actions";
 import { Flash } from "../../../Flash";
 import { CopyBox, SubmitButton } from "../../../ui";
 
@@ -19,13 +20,28 @@ export default async function BookingDetail({
   await requireAdmin();
   const { id } = await params;
   const sp = await searchParams;
-  const s = await getSlot(await getDb(), id);
+  const db = await getDb();
+  const s = await getSlot(db, id);
   if (!s || s.kind !== "booking") notFound();
+  const req = s.request_id ? await getRequest(db, s.request_id) : null;
+  const notices = await listNotices(db, s.id);
+  const cfg = lineConfig();
+  const lineKinds: LineNoticeKind[] = s.status === "cancelled" ? ["cancelled"] : ["confirmed", "changed"];
   const start = toJstParts(s.starts_at);
   const minutes = Math.round((s.ends_at.getTime() - s.starts_at.getTime()) / 60000);
   const name = s.customer_name ?? "";
   const menuName = s.menu_name ?? "";
-
+  // サロンボードに手入力する時に見やすいメモ（コピーして横に置いて使う）
+  const salonboardMemo = [
+    "【サロンボード入力用】",
+    `日時：${formatJstRange(s.starts_at, s.ends_at)}（${minutes}分）`,
+    `お名前：${name}`,
+    ...(req?.customer_kana ? [`フリガナ：${req.customer_kana}`] : []),
+    `電話番号：${s.phone ?? "—"}`,
+    `メニュー：${menuName || "—"}`,
+    ...(req ? [`来店：${req.visit_type === "first" ? "はじめて" : "2回目以降"}`, `受付番号：${req.public_code}`] : []),
+    ...(s.note ? [`メモ：${s.note}`] : []),
+  ].join("\n");
   return (
     <>
       <p className="small">
@@ -65,6 +81,10 @@ export default async function BookingDetail({
               </SubmitButton>
             </form>
           )}
+          <details style={{ margin: "10px 0" }}>
+            <summary className="small"><b>サロンボード入力用メモを表示</b></summary>
+            <CopyBox title="サロンボードに入力する内容" text={salonboardMemo} />
+          </details>
           <p className="small muted">
             ※サロンボードとの自動連携はありません。ホットペッパー側からの予約との重なりを防ぐため、サロンボードにも同じ時間を登録してください。
           </p>
@@ -129,8 +149,38 @@ export default async function BookingDetail({
       </div>
 
       <section className="card">
-        <h2>LINE返信文（コピーして公式LINEから送信）</h2>
-        <p className="small muted">LINE公式APIには未接続のため、自動送信はしません。サロンボードへの登録を確認してから送ってください。</p>
+        <h2>LINEでお知らせを送る</h2>
+        {!canSend(cfg) ? (
+          <p className="small muted">LINE送信はオフです（未接続）。下の返信文をコピーして、公式LINEのチャットから送ってください（チャットからの送信は無料）。</p>
+        ) : !s.line_user_id ? (
+          <p className="small muted">このお客様はLINEアプリ外から予約したためLINE IDが分かりません。下の返信文をコピーして手動で送ってください。</p>
+        ) : (
+          <>
+            <p className="small muted">ボタンを押した時だけ1通送ります（無料プランの月間通数を消費します）。</p>
+            <div className="row">
+              {lineKinds.map((k) => {
+                const sent = alreadySent(notices, k, s);
+                const blocked = sendBlockReason(k, s, cfg);
+                return (
+                  <form key={k} action={sendLineNoticeAction}>
+                    <input type="hidden" name="slotId" value={s.id} />
+                    <input type="hidden" name="kind" value={k} />
+                    {sent ? (
+                      <span className="badge badge-confirmed">{LINE_KIND_LABEL[k]}：送信済み</span>
+                    ) : blocked ? (
+                      <span className="small muted">{LINE_KIND_LABEL[k]}：{blocked}</span>
+                    ) : (
+                      <SubmitButton className="btn btn-small btn-coral" confirmText={`${name} 様に「${LINE_KIND_LABEL[k]}」をLINEで送信しますか？`}>
+                        {LINE_KIND_LABEL[k]}を送る
+                      </SubmitButton>
+                    )}
+                  </form>
+                );
+              })}
+            </div>
+          </>
+        )}
+        <h2 style={{ marginTop: 16 }}>返信文（コピー用）</h2>
         {s.status !== "cancelled" && <CopyBox title="予約確定のお知らせ" text={confirmedMessage({ name, start: s.starts_at, end: s.ends_at, menuName })} />}
         {s.status !== "cancelled" && <CopyBox title="日時変更のお知らせ" text={changedMessage({ name, start: s.starts_at, end: s.ends_at, menuName })} />}
         <CopyBox title="キャンセルのお知らせ" text={cancelledMessage({ name, start: s.starts_at })} />

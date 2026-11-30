@@ -22,6 +22,7 @@ import {
   SlotConflictError,
   StateError,
 } from "@/lib/reservations";
+import { LineSendError, sendLineNotice, type LineNoticeKind } from "@/lib/line";
 import { saveReception, type ReceptionSettings } from "@/lib/settings";
 import { isValidDateStr, isValidTimeStr, jstToDate, timeToMinutes } from "@/lib/time";
 
@@ -39,7 +40,7 @@ function back(path: string, key: "ok" | "error", msg: string): never {
 }
 
 function errorMessage(e: unknown): string {
-  if (e instanceof SlotConflictError || e instanceof StateError) return e.message;
+  if (e instanceof SlotConflictError || e instanceof StateError || e instanceof LineSendError) return e.message;
   console.error("[admin] 操作エラー:", e instanceof Error ? e.name : "unknown");
   return "処理できませんでした。もう一度お試しください";
 }
@@ -207,6 +208,24 @@ export async function salonboardRegisteredAction(fd: FormData) {
   if (err) back(path, "error", err);
   revalidatePath("/admin", "layout");
   back(path, "ok", "サロンボード登録の記録を更新しました");
+}
+
+// ===== LINE送信（管理者がボタンを押した時だけ。既定はオフ） =====
+export async function sendLineNoticeAction(fd: FormData) {
+  const admin = await requireAdmin();
+  const slotId = str(fd, "slotId");
+  const kind = str(fd, "kind");
+  const path = `/admin/bookings/${slotId}`;
+  if (kind !== "confirmed" && kind !== "changed" && kind !== "cancelled") back(path, "error", "不正な操作です");
+  let err = "";
+  try {
+    await sendLineNotice(await getDb(), { slotId, kind: kind as LineNoticeKind, actor: admin.loginId });
+  } catch (e) {
+    err = errorMessage(e);
+  }
+  if (err) back(path, "error", err);
+  revalidatePath("/admin", "layout");
+  back(path, "ok", "LINEでお知らせを送信しました");
 }
 
 // ===== 受付停止枠 =====

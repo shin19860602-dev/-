@@ -60,6 +60,7 @@ export interface RequestRow {
   visit_type: "first" | "repeat" | null;
   message: string | null;
   booking_id: string | null;
+  line_user_id: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -79,6 +80,7 @@ export interface SlotRow {
   salonboard_checked: boolean;
   salonboard_registered: boolean;
   sales_customer_id: string | null;
+  line_user_id: string | null;
   created_at: Date;
 }
 
@@ -118,7 +120,7 @@ export async function audit(
 export async function createRequest(
   db: Db,
   v: ValidRequest,
-  ctx: { ipHash: string; now?: Date },
+  ctx: { ipHash: string; now?: Date; lineUserId?: string | null },
 ): Promise<{ publicCode: string; duplicated: boolean }> {
   const existing = await db.query<{ public_code: string }>(
     "SELECT public_code FROM reservation_requests WHERE idempotency_key = $1",
@@ -148,8 +150,8 @@ export async function createRequest(
       const r = await db.query<{ id: string }>(
         `INSERT INTO reservation_requests
           (public_code, idempotency_key, menu_id, menu_name, menu_price_yen, menu_duration_minutes,
-           wish1_at, wish2_at, wish3_at, customer_name, customer_kana, phone, line_name, visit_type, message, ip_hash, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17)
+           wish1_at, wish2_at, wish3_at, customer_name, customer_kana, phone, line_name, visit_type, message, ip_hash, created_at, updated_at, line_user_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$17,$18)
          RETURNING id`,
         [
           code,
@@ -169,9 +171,13 @@ export async function createRequest(
           v.message || null,
           ctx.ipHash,
           now,
+          ctx.lineUserId ?? null,
         ],
       );
-      await audit(db, "customer", "request.create", "request", r.rows[0].id, { wishes: v.wishes.length });
+      await audit(db, "customer", "request.create", "request", r.rows[0].id, {
+        wishes: v.wishes.length,
+        line: Boolean(ctx.lineUserId),
+      });
       return { publicCode: code, duplicated: false };
     } catch (e) {
       if (pgErrorCode(e) !== "23505") throw e;
@@ -282,10 +288,10 @@ export async function confirmRequest(
       }
       const slot = await tx.query<{ id: string }>(
         `INSERT INTO schedule_slots
-           (kind, status, starts_at, ends_at, request_id, customer_name, phone, menu_name, note, salonboard_checked)
-         VALUES ('booking', 'confirmed', $1, $2, $3, $4, $5, $6, $7, true)
+           (kind, status, starts_at, ends_at, request_id, customer_name, phone, menu_name, note, salonboard_checked, line_user_id)
+         VALUES ('booking', 'confirmed', $1, $2, $3, $4, $5, $6, $7, true, $8)
          RETURNING id`,
-        [p.startsAt, endsAt, req.id, req.customer_name, req.phone, req.menu_name, req.message],
+        [p.startsAt, endsAt, req.id, req.customer_name, req.phone, req.menu_name, req.message, req.line_user_id],
       );
       const slotId = slot.rows[0].id;
       await tx.query(

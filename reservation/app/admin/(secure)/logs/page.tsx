@@ -17,6 +17,8 @@ const ACTION_LABEL: Record<string, string> = {
   "settings.reception": "受付時間の変更",
   "menu.create": "メニュー追加",
   "menu.update": "メニュー変更",
+  "line.sent": "LINEでお知らせを送信",
+  "line.failed": "LINE送信に失敗",
 };
 
 export default async function LogsPage() {

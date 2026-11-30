@@ -1,6 +1,7 @@
 import { requireAdmin } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { getReception, listMenus } from "@/lib/settings";
+import { canSend, lineConfig } from "@/lib/line";
 import { saveMenuAction, saveReceptionAction } from "../../actions";
 import { Flash } from "../../Flash";
 import { SubmitButton } from "../../ui";
@@ -12,6 +13,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const db = await getDb();
   const [reception, menus] = await Promise.all([getReception(db), listMenus(db)]);
+  const line = lineConfig();
 
   return (
     <>
@@ -134,7 +136,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         <h2>外部連携の状態</h2>
         <table className="simple">
           <tbody>
-            <tr><th>LINE公式アカウント</th><td>未接続（返信文をコピーして手動で送信）</td></tr>
+            <tr>
+              <th>LINE公式アカウント</th>
+              <td>
+                送信：{canSend(line) ? "オン（管理者がボタンを押した時だけ送信）" : "オフ（返信文をコピーして手動で送信）"}
+                <br />
+                LINEアプリ内での予約受付（LIFF）：{line.liffId && line.loginChannelId ? "設定あり" : "未設定"}
+              </td>
+            </tr>
             <tr><th>サロンボード</th><td>自動連携なし（管理者が手動で確認・登録）</td></tr>
             <tr><th>売上管理アプリ</th><td>未接続（店舗の対応表のみ準備済み：chura-re）</td></tr>
           </tbody>

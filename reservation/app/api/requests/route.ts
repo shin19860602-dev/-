@@ -1,4 +1,5 @@
 import { getDb } from "@/lib/db";
+import { lineConfig, verifyLineIdToken } from "@/lib/line";
 import { createRequest, hashIp, RateLimitError } from "@/lib/reservations";
 import { getReception, listMenus } from "@/lib/settings";
 import { validateRequest } from "@/lib/validation";
@@ -39,7 +40,9 @@ export async function POST(req: Request) {
     if (!result.ok) return json({ errors: result.errors }, 400);
 
     const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "local";
-    const { publicCode } = await createRequest(db, result.value, { ipHash: hashIp(ip) });
+    // LINEアプリ内から送信された場合だけ、LINEのユーザーIDを確認して保存（確認できなくても受付は続ける）
+    const lineUserId = result.value.lineIdToken ? await verifyLineIdToken(result.value.lineIdToken, lineConfig()) : null;
+    const { publicCode } = await createRequest(db, result.value, { ipHash: hashIp(ip), lineUserId });
     return json({ publicCode });
   } catch (e) {
     if (e instanceof RateLimitError) return json({ errors: { form: e.message } }, 429);
