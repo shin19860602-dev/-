@@ -361,7 +361,7 @@ export default function NewSaleForm({
             />
           </div>
           <div>
-            <label className="form-label">ポイント売上（円・任意・上の技術売上から自動で差し引かれます。集計では技術売上に含めます）</label>
+            <label className="form-label">ポイント売上（円・任意・クーポン／メニュー金額から自動計算する場合は上の技術売上から差し引かれます。上の技術売上を手入力した場合は差し引かれません。集計では技術売上に含めます）</label>
             <input
               ref={pointAmountRef}
               className="field-input"
