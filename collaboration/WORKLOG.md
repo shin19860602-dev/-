@@ -43,3 +43,8 @@
     （自動計算時のみ差し引き、手入力時は差し引かない）。計算処理は変更なし。
 - 確認：tsc成功、diff --check成功、テスト計42件成功。実画面は未確認（DB設定なし）。
 - push：feature/points-handoff-docs のみ。main への統合・本番反映は行っていない。
+
+## 2026-12-01 / Claude Code / main への統合
+
+- ユーザー指示「Merge into main」により、feature/points-handoff-docs を main へ fast-forward で push。
+- 本番（Vercel）の自動デプロイ対象。デプロイ結果と本番画面の確認状況は STATUS.md を参照。
