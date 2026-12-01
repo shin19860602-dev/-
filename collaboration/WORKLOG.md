@@ -49,3 +49,12 @@
 - ユーザー指示「Merge into main」により、feature/points-handoff-docs を main へ fast-forward で push。
 - 本番（Vercel）の自動デプロイ対象。デプロイ結果と本番画面の確認状況は STATUS.md を参照。
 - 本番：Vercel デプロイ成功（145f963）、トップページ応答200。ログイン後の画面は未確認。
+
+## 2026-12-01 / Claude Code / 全額ポイント払いを保存可能に
+
+- ユーザーが本番でポイント内訳の表示を確認済み。
+- 依頼：技術売上を全額ポイントで払った場合もエラーにせず保存できるようにする。
+- 変更：lib/technicalSale.ts（判定を共通化）、app/(app)/sales/actions.ts（登録・編集で使用）、
+  tests/technicalSale.test.ts（新規5件）。計算・保存データの意味は変更なし。
+- 確認：tsc成功、diff --check成功、テスト計47件成功。画面での保存確認は未実施（DB設定なし）。
+- コミットのみ。main・本番への反映は未実施。

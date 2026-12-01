@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { jstDateWithTimeOf } from "@/lib/date";
 import { sanitizeDigits } from "@/lib/format";
+import { checkTechnicalSale } from "@/lib/technicalSale";
 
 // 全角数字・カンマ等が混ざっていても金額として読み取る（空欄はundefined）
 const amountOf = (s?: string) => {
@@ -60,22 +61,22 @@ export async function createVisit(formData: FormData) {
   const menuName = data.menuName || undefined;
 
   const combinedMenuName = [couponName, menuName].filter(Boolean).join("／");
-  const hasTechnical = combinedMenuName.length > 0 || amountRaw > 0;
-
-  // 施術（技術売上）と店販は、どちらか一方だけでも登録できる（店販だけで来店するお客様もいるため）
-  if (!hasTechnical && !productName) {
-    return { ok: false as const, error: "施術メニューまたは店販の商品を入力してください。" };
-  }
-  if (hasTechnical) {
-    if (!combinedMenuName) return { ok: false as const, error: "クーポンまたはメニューの名前を入力してください。" };
-    if (amountRaw <= 0) return { ok: false as const, error: "技術売上合計の金額をご確認ください。" };
-  }
-  const amount = hasTechnical ? amountRaw : 0;
 
   const pointAmount = amountOf(data.pointAmount);
   if (pointAmount !== undefined && (!Number.isInteger(pointAmount) || pointAmount <= 0)) {
     return { ok: false as const, error: "ポイント売上の金額をご確認ください。" };
   }
+
+  // 技術売上＝ポイント以外の金額＋ポイント。全額ポイント払い（ポイント以外0円）も保存できる。
+  const technical = checkTechnicalSale({ menuName: combinedMenuName, amount: amountRaw, pointAmount });
+  if (!technical.ok) {
+    return { ok: false as const, error: technical.error === "missingMenu" ? "クーポンまたはメニューの名前を入力してください。" : "技術売上またはポイントの金額をご確認ください。" };
+  }
+  // 施術（技術売上）と店販は、どちらか一方だけでも登録できる（店販だけで来店するお客様もいるため）
+  if (!technical.hasTechnical && !productName) {
+    return { ok: false as const, error: "施術メニューまたは店販の商品を入力してください。" };
+  }
+  const amount = technical.amount;
 
   // オーナー以外は自店舗にロック（クライアント側の値を信用しない）
   const storeId = session.role === "OWNER" ? data.storeId : session.storeId!;
@@ -162,17 +163,17 @@ export async function updateVisit(formData: FormData) {
 
   const menuName = data.menuName || undefined;
   const amountRaw = amountOf(data.amount) ?? 0;
-  const hasTechnical = !!menuName || amountRaw > 0;
 
+  // 技術売上＝ポイント以外の金額＋ポイント。全額ポイント払い（ポイント以外0円）も保存できる。
+  const technical = checkTechnicalSale({ menuName: menuName ?? "", amount: amountRaw, pointAmount });
+  if (!technical.ok) {
+    return { ok: false as const, error: technical.error === "missingMenu" ? "施術メニューを入力してください。" : "技術売上またはポイントの金額をご確認ください。" };
+  }
   // 施術（技術売上）と店販は、どちらか一方だけでも登録できる（店販だけで来店するお客様もいるため）
-  if (!hasTechnical && !productName) {
+  if (!technical.hasTechnical && !productName) {
     return { ok: false as const, error: "施術メニューまたは店販の商品を入力してください。" };
   }
-  if (hasTechnical) {
-    if (!menuName) return { ok: false as const, error: "施術メニューを入力してください。" };
-    if (amountRaw <= 0) return { ok: false as const, error: "技術売上の金額をご確認ください。" };
-  }
-  const amount = hasTechnical ? amountRaw : 0;
+  const amount = technical.amount;
 
   const visit = await prisma.visit.findUnique({ where: { id: data.visitId } });
   if (!visit) return { ok: false as const, error: "見つかりません。" };
