@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { dayBounds, monthBounds, sameDayBounds, findVisits, yen, visitTotal, pctDelta, visitServiceTotal } from "@/lib/analytics";
+import { dayBounds, monthBounds, sameDayBounds, findVisits, yen, visitTotal, pctDelta } from "@/lib/analytics";
 import { jstParts } from "@/lib/date";
 import Topbar from "../Topbar";
 import SalesFilters from "./SalesFilters";
@@ -13,7 +13,7 @@ import NewExpenseForm from "./NewExpenseForm";
 import ExpensesTable from "./ExpensesTable";
 import MonthlySalesExport from "./MonthlySalesExport";
 import MonthlyGoalBanner from "./MonthlyGoalBanner";
-import { paymentTotals } from "@/lib/paymentTotals";
+import { salesBreakdown, type SalesBreakdown } from "@/lib/paymentTotals";
 
 const ROLE_LABEL: Record<string, string> = { ACCOUNTANT: "リベ大・閲覧専用", OWNER: "オーナー全権限", MANAGER: "マネージャー権限", STAFF: "スタッフ権限" };
 const GENDER_LABEL: Record<string, string> = { male: "男性", female: "女性", other: "その他" };
@@ -87,12 +87,9 @@ export default async function SalesPage({
   const staffOptions = allStaff.map((s) => ({ id: s.id, name: s.name }));
   const totalAmount = visits.reduce((a, v) => a + visitTotal(v), 0);
   const todayTotal = todayVisits.reduce((a, v) => a + visitTotal(v), 0);
-  const todayPayments = paymentTotals(todayVisits);
-  const periodPayments = paymentTotals(visits);
-  // 技術売上はポイント込み。ポイントは技術売上の内訳として表示し、合計には再加算しない。
-  const todayServiceTotal = todayVisits.reduce((a, v) => a + visitServiceTotal(v), 0);
-  const todayProductTotal = todayVisits.reduce((a, v) => a + (v.productAmount ?? 0), 0);
-  const todayPointTotal = todayVisits.reduce((a, v) => a + (v.pointAmount ?? 0), 0);
+  // 技術売上＝現金＋クレジット＋ポイント、商品売上＝現金＋クレジット。ポイントは合計に再加算しない。
+  const todayBreakdown = salesBreakdown(todayVisits);
+  const periodBreakdown = salesBreakdown(visits);
   const { customerCount: todayCustomerCount, counts: todayGenderCounts } = genderBreakdown(todayVisits);
   const lastYearTodayTotal = lastYearTodayVisits.reduce((a, v) => a + visitTotal(v), 0);
   const yoyTodayDelta = pctDelta(todayTotal, lastYearTodayTotal);
@@ -145,24 +142,22 @@ export default async function SalesPage({
               </div>
             </div>
             <div className="field">
-              <div className="field-label">技術売上合計（ポイント含む）</div>
-              <div className="field-value">{yen(todayServiceTotal)}</div>
-              {todayPointTotal !== 0 && (
-                <div style={{ color: "var(--text-dim)", fontSize: 12, marginTop: 2 }}>うちポイント {yen(todayPointTotal)}</div>
-              )}
+              <div className="field-label">技術売上合計</div>
+              <div className="field-value">{yen(todayBreakdown.service.total)}</div>
+              <BreakdownLine b={todayBreakdown} kind="service" />
             </div>
             <div className="field">
               <div className="field-label">商品売上合計</div>
-              <div className="field-value">{yen(todayProductTotal)}</div>
+              <div className="field-value">{yen(todayBreakdown.product.total)}</div>
+              <BreakdownLine b={todayBreakdown} kind="product" />
             </div>
           </div>
 
           <div className="card-sub" style={{ marginTop: 10 }}>
             合計 <strong style={{ color: "var(--text)" }}>{yen(todayTotal)}</strong>（{todayVisits.length}件）
             <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6 }}>
-              <span>現金売上（技術＋店販・ポイント除く） <strong>{yen(todayPayments.cash)}</strong></span>
-              <span>クレジット売上（技術＋店販・ポイント除く） <strong>{yen(todayPayments.credit)}</strong></span>
-              {todayPayments.unknown !== 0 && <span>支払方法未登録 {yen(todayPayments.unknown)}</span>}
+              <span>技術売上 <strong>{yen(todayBreakdown.service.total)}</strong></span>
+              <span>商品売上 <strong>{yen(todayBreakdown.product.total)}</strong></span>
             </div>
             <span style={{ marginLeft: 10 }}>
               去年の同じ日（{lastYearDateLabel}）は {yen(lastYearTodayTotal)}
@@ -206,10 +201,13 @@ export default async function SalesPage({
           <div style={{ flex: 1 }} />
           <span className="card-sub" style={{ margin: 0 }}>
             合計 <strong style={{ color: "var(--text)" }}>{yen(totalAmount)}</strong>（{visits.length}件）
-            <span style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 6 }}>
-              <span>現金売上（技術＋店販・ポイント除く） <strong>{yen(periodPayments.cash)}</strong></span>
-              <span>クレジット売上（技術＋店販・ポイント除く） <strong>{yen(periodPayments.credit)}</strong></span>
-              {periodPayments.unknown !== 0 && <span>支払方法未登録 {yen(periodPayments.unknown)}</span>}
+            <span style={{ display: "block", marginTop: 6 }}>
+              技術売上 <strong>{yen(periodBreakdown.service.total)}</strong>
+              <BreakdownLine b={periodBreakdown} kind="service" />
+            </span>
+            <span style={{ display: "block", marginTop: 6 }}>
+              商品売上 <strong>{yen(periodBreakdown.product.total)}</strong>
+              <BreakdownLine b={periodBreakdown} kind="product" />
             </span>
           </span>
         </div>
@@ -254,5 +252,24 @@ export default async function SalesPage({
         </div>
       </div>
     </>
+  );
+}
+
+// 技術売上＝現金＋クレジット＋ポイント、商品売上＝現金＋クレジット の内訳（未登録は0円なら出さない）
+function BreakdownLine({ b, kind }: { b: SalesBreakdown; kind: "service" | "product" }) {
+  const items: [string, number][] =
+    kind === "service"
+      ? [["現金", b.service.cash], ["クレジット", b.service.credit], ["ポイント", b.service.point]]
+      : [["現金", b.product.cash], ["クレジット", b.product.credit]];
+  const unknown = b[kind].unknown;
+  if (unknown !== 0) items.push(["支払方法未登録", unknown]);
+  return (
+    <span style={{ display: "flex", flexWrap: "wrap", gap: "2px 12px", color: "var(--text-dim)", fontSize: 12, marginTop: 2 }}>
+      {items.map(([label, value]) => (
+        <span key={label}>
+          {label} {yen(value)}
+        </span>
+      ))}
+    </span>
   );
 }

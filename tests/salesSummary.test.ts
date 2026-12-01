@@ -41,3 +41,12 @@ test("空データは0", () => {
   assert.equal(s.serviceAvg, 0);
   assert.equal(s.avgPerCustomer, 0);
 });
+
+test("月次まとめの技術売上内訳（リアン11月の例）", () => {
+  const s = summarizeVisits([
+    { amount: 390080, pointAmount: 10100, productAmount: 10550, paymentMethod: "cash", customer: customer("a") },
+  ]);
+  assert.equal(s.breakdown.service.cash + s.breakdown.service.credit + s.breakdown.service.point, s.serviceTotal);
+  assert.equal(s.breakdown.service.point, 10100);
+  assert.equal(s.breakdown.total, s.total);
+});

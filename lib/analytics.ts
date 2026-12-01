@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import { jstParts, jstDate } from "@/lib/date";
+import { salesBreakdown } from "@/lib/paymentTotals";
 
 // 「本日」「今月」の境界は、サーバーの実行環境タイムゾーン（Vercel等では通常UTC）ではなく
 // 常に日本時間で判定する（そうしないと深夜0時〜8時台に登録した売上が前日扱いになる）。
@@ -99,7 +100,7 @@ export function visitTotal(v: { amount: number; productAmount?: number | null; p
 }
 
 export function summarizeVisits(
-  visits: { amount: number; productAmount?: number | null; pointAmount?: number | null; customer: { id: string; gender?: string | null } }[]
+  visits: { amount: number; productAmount?: number | null; pointAmount?: number | null; paymentMethod?: string | null; customer: { id: string; gender?: string | null } }[]
 ) {
   const genderByCustomer = new Map<string, string | null | undefined>();
   for (const v of visits) genderByCustomer.set(v.customer.id, v.customer.gender);
@@ -130,6 +131,8 @@ export function summarizeVisits(
     productAvg: visitCount ? productTotal / visitCount : 0,
     pointAvg: visitCount ? pointTotal / visitCount : 0,
     avgPerCustomer: customerCount ? total / customerCount : 0,
+    // 技術売上＝現金＋クレジット＋ポイント（＋未登録）、商品売上＝現金＋クレジット（＋未登録）の内訳
+    breakdown: salesBreakdown(visits),
   };
 }
 
