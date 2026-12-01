@@ -48,3 +48,4 @@
 
 - ユーザー指示「Merge into main」により、feature/points-handoff-docs を main へ fast-forward で push。
 - 本番（Vercel）の自動デプロイ対象。デプロイ結果と本番画面の確認状況は STATUS.md を参照。
+- 本番：Vercel デプロイ成功（145f963）、トップページ応答200。ログイン後の画面は未確認。
