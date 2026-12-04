@@ -111,3 +111,10 @@ test("住民税1年分：月別の額を優先し、ない月は月額。空欄�
   assert.equal(parseSalarySettingInput({ baseSalary: "", productRate: "", residentTax: "", tierMins: [], tierRates: [], residentTaxYear: "2026", residentTaxMonths: ["1.5"] }).ok, false);
   assert.deepEqual(parseResidentTaxSchedule({ "2026-06": 100, bad: 1, "2026-13": 5, "2026-07": -1 }), { "2026-06": 100 });
 });
+
+test("給料は翌月10日支払い（年またぎは年も表示）", async () => {
+  const { paymentDateLabel } = await import("../lib/payroll");
+  assert.equal(paymentDateLabel("2026-11"), "12月10日");
+  assert.equal(paymentDateLabel("2026-01"), "2月10日");
+  assert.equal(paymentDateLabel("2026-12"), "2027年1月10日");
+});

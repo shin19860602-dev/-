@@ -5,7 +5,7 @@ import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
 import { yen, visitServiceTotal } from "@/lib/analytics";
 import { jstParts, jstDate } from "@/lib/date";
-import { salaryGross, salaryDeduction, salaryNet } from "@/lib/payroll";
+import { salaryGross, salaryDeduction, salaryNet, paymentDateLabel } from "@/lib/payroll";
 import { hasSalarySetting } from "@/lib/payrollRules";
 import { draftSalary } from "@/lib/payrollDraft";
 import { loadSalarySettings, type EffectiveSalarySetting } from "@/lib/salarySettings";
@@ -132,6 +132,10 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
 
         <div className="filters" style={{ marginBottom: 16 }}>
           <MonthSelect options={monthOptions} current={selectedMonthValue} />
+          <span style={{ fontWeight: 700, color: "var(--accent)" }}>
+            {paymentDateLabel(selectedMonthValue)}支払い予定
+            <span className="card-sub" style={{ margin: 0, marginLeft: 6, display: "inline", fontWeight: 400 }}>＊翌月10日支払い</span>
+          </span>
           <div style={{ flex: 1 }} />
           <span className="card-sub" style={{ margin: 0 }}>
             支給合計 <strong style={{ color: "var(--text)" }}>{yen(totals.gross)}</strong>・控除合計{" "}
