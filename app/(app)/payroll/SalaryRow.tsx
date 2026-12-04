@@ -23,10 +23,12 @@ type Props = {
   memo: string;
   insuranceRate: number;
   canEdit: boolean;
+  // 未保存で自動計算した「仮登録」の場合、その計算根拠（保存すると確定）
+  draftNote?: string | null;
 };
 
 export default function SalaryRow(props: Props) {
-  const { staffId, staffName, storeName, yearMonth, memo, insuranceRate, canEdit } = props;
+  const { staffId, staffName, storeName, yearMonth, memo, insuranceRate, canEdit, draftNote } = props;
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +99,11 @@ export default function SalaryRow(props: Props) {
             {storeName}
           </span>
         </div>
+        {draftNote && (
+          <div className="card-sub" style={{ margin: "0 0 10px", overflowWrap: "anywhere" }}>
+            仮登録の自動計算：{draftNote}。金額を確認・修正して「保存」すると確定します。
+          </div>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 12, marginBottom: 10 }}>
           <div>
@@ -275,7 +282,17 @@ export default function SalaryRow(props: Props) {
           <span className="card-sub" style={{ margin: 0, marginLeft: 8, display: "inline" }}>
             {storeName}
           </span>
+          {draftNote && (
+            <span className="badge" style={{ marginLeft: 8, border: "1px solid var(--accent)", color: "var(--accent)" }}>
+              仮登録・未保存
+            </span>
+          )}
         </div>
+        {draftNote && (
+          <div className="card-sub" style={{ margin: "0 0 6px", overflowWrap: "anywhere" }}>
+            自動計算：{draftNote}。住民税は手入力。内容を確認し「確認して保存」で確定します。
+          </div>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "2px 20px", marginBottom: 6 }}>
           <div className="meta">基本給　{yen(props.baseSalary)}</div>
@@ -294,7 +311,7 @@ export default function SalaryRow(props: Props) {
       </div>
       {canEdit && (
         <button type="button" className="btn-ghost" style={{ padding: "5px 12px", fontSize: 11.5 }} onClick={() => setEditing(true)}>
-          {gross || deduction ? "編集" : "登録"}
+          {draftNote ? "確認して保存" : gross || deduction ? "編集" : "登録"}
         </button>
       )}
     </div>

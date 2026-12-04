@@ -2,9 +2,11 @@ import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
-import { yen } from "@/lib/analytics";
-import { jstParts } from "@/lib/date";
+import { yen, visitServiceTotal } from "@/lib/analytics";
+import { jstParts, jstDate } from "@/lib/date";
 import { salaryGross, salaryDeduction, salaryNet } from "@/lib/payroll";
+import { calcIncomeTax } from "@/lib/incomeTax";
+import { findSalaryRule, storeServiceCommission, type SalaryRule } from "@/lib/payrollRules";
 import Topbar from "../Topbar";
 import SettingsTabs from "../SettingsTabs";
 import MonthSelect from "../MonthSelect";
@@ -67,21 +69,53 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const salaries = await prisma.salary.findMany({ where: { staffId: { in: staffIds }, yearMonth: selectedMonthValue } });
   const salaryByStaff = new Map(salaries.map((s) => [s.staffId, s]));
 
-  const rows = staffList.map((s) => ({
-    staff: s,
-    values:
-      salaryByStaff.get(s.id) ??
-      {
-        baseSalary: 0,
-        serviceCommission: 0,
-        productCommission: 0,
-        specialAllowance: 0,
-        employmentInsurance: 0,
-        incomeTax: 0,
-        residentTax: 0,
-        memo: null as string | null,
-      },
-  }));
+  // 給料が未保存で自動計算ルールがあるスタッフは、オーナーにだけ「仮登録」の額を表示する（保存して確定）
+  const [selYear, selMonth] = selectedMonthValue.split("-").map(Number);
+  const draftRules = new Map<string, SalaryRule>();
+  if (canEdit) {
+    for (const s of staffList) {
+      if (salaryByStaff.has(s.id)) continue;
+      const rule = findSalaryRule(s.name, s.store?.slug);
+      if (rule) draftRules.set(s.id, rule);
+    }
+  }
+  const tierStoreIds = [...new Set(staffList.filter((s) => draftRules.get(s.id)?.storeServiceTiers && s.storeId).map((s) => s.storeId!))];
+  const storeServiceSales = new Map<string, number>();
+  if (tierStoreIds.length) {
+    const monthVisits = await prisma.visit.findMany({
+      where: { storeId: { in: tierStoreIds }, date: { gte: jstDate(selYear, selMonth - 1, 1), lt: jstDate(selYear, selMonth, 1) } },
+      select: { storeId: true, amount: true, pointAmount: true },
+    });
+    for (const v of monthVisits) storeServiceSales.set(v.storeId, (storeServiceSales.get(v.storeId) ?? 0) + visitServiceTotal(v));
+  }
+
+  const rows = staffList.map((s) => {
+    const saved = salaryByStaff.get(s.id);
+    const rule = draftRules.get(s.id);
+    if (saved || !rule) {
+      return {
+        staff: s,
+        draftNote: null as string | null,
+        values: saved ?? { baseSalary: 0, serviceCommission: 0, productCommission: 0, specialAllowance: 0, employmentInsurance: 0, incomeTax: 0, residentTax: 0, memo: null as string | null },
+      };
+    }
+    let serviceCommission = 0;
+    let draftNote = `基本給 ${yen(rule.baseSalary)}`;
+    if (rule.storeServiceTiers) {
+      const sales = storeServiceSales.get(s.storeId ?? "") ?? 0;
+      const commission = storeServiceCommission(sales, rule.storeServiceTiers);
+      serviceCommission = commission.amount;
+      draftNote += `・技術歩合＝${s.store?.name ?? "店舗"}の${selMonth}月技術売上（ポイント込み）${yen(sales)}×${commission.rate}%`;
+    }
+    const gross = rule.baseSalary + serviceCommission;
+    const employmentInsurance = Math.round((gross * (s.store?.insuranceRate ?? 0)) / 100);
+    const incomeTax = calcIncomeTax(gross - employmentInsurance);
+    return {
+      staff: s,
+      draftNote,
+      values: { baseSalary: rule.baseSalary, serviceCommission, productCommission: 0, specialAllowance: 0, employmentInsurance, incomeTax, residentTax: 0, memo: null as string | null },
+    };
+  });
 
   const totals = rows.reduce(
     (acc, r) => {
@@ -141,8 +175,9 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         </div>
 
         <div className="card" style={{ marginTop: 0, padding: "4px 20px" }}>
-          {rows.map(({ staff: s, values }) => (
+          {rows.map(({ staff: s, values, draftNote }) => (
             <SalaryRow
+              draftNote={draftNote}
               key={s.id}
               staffId={s.id}
               staffName={s.name}
