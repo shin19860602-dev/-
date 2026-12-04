@@ -83,6 +83,7 @@ export async function saveSalary(formData: FormData) {
   });
 
   revalidatePath("/payroll");
+  revalidatePath("/payroll/settings");
   return { ok: true as const };
 }
 
@@ -112,6 +113,7 @@ export async function saveStoreSavings(formData: FormData) {
   });
 
   revalidatePath("/payroll");
+  revalidatePath("/payroll/settings");
   return { ok: true as const };
 }
 
@@ -134,6 +136,7 @@ export async function setInsuranceRate(formData: FormData) {
   await prisma.store.update({ where: { id: parsed.data.storeId }, data: { insuranceRate: rate } });
 
   revalidatePath("/payroll");
+  revalidatePath("/payroll/settings");
   return { ok: true as const };
 }
 
@@ -157,6 +160,7 @@ export async function setPayrollPassword(formData: FormData) {
   });
 
   revalidatePath("/payroll");
+  revalidatePath("/payroll/settings");
   return { ok: true as const };
 }
 
@@ -210,6 +214,7 @@ export async function unlockPayroll(formData: FormData) {
   await session.save();
 
   revalidatePath("/payroll");
+  revalidatePath("/payroll/settings");
   return { ok: true as const, redirectTo: undefined };
 }
 

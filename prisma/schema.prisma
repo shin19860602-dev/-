@@ -74,6 +74,7 @@ model Staff {
   visits            Visit[]
   primaryCustomers  Customer[] @relation("PrimaryStaff")
   salaries          Salary[]
+  salarySetting     SalarySetting?
   vintageSales      VintageSale[]
   expenses          Expense[]
   cashCollections   CashCollection[]
@@ -146,6 +147,22 @@ model Salary {
   updatedAt DateTime @updatedAt
 
   @@unique([staffId, yearMonth])
+}
+
+// スタッフごとの給料設定（給料が未保存の月に「仮登録」として自動計算する元になる）
+model SalarySetting {
+  id      String @id @default(cuid())
+  staffId String @unique
+  staff   Staff  @relation(fields: [staffId], references: [id])
+
+  baseSalary   Int   @default(0) // 基本給
+  // 技術歩合：所属店舗のその月の技術売上（ポイント込み）全体に、該当段階の率をかける。[{ "min": 710000, "rate": 2 }, ...]
+  serviceTiers Json?
+  productRate  Float @default(0) // 商品歩合：所属店舗のその月の店販売上（税抜＝税込÷1.1）×率（%）
+  residentTax  Int   @default(0) // 住民税（月額・自治体の通知額）
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 // 店舗貯金（特定スタッフの給料ではなく、店舗として積み立てる資金。給料合計には含めない）

@@ -7,6 +7,7 @@ const TABS = [
   { href: "/menu", label: "メニュー" },
   { href: "/staff", label: "スタッフ" },
   { href: "/payroll", label: "給料" },
+  { href: "/payroll/settings", label: "給料設定", ownerOnly: true },
   { href: "/payroll/savings", label: "貯金", ownerOnly: true },
 ];
 

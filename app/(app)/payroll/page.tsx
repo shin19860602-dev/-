@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
@@ -5,15 +6,14 @@ import { prisma } from "@/lib/prisma";
 import { yen, visitServiceTotal } from "@/lib/analytics";
 import { jstParts, jstDate } from "@/lib/date";
 import { salaryGross, salaryDeduction, salaryNet } from "@/lib/payroll";
-import { calcIncomeTax } from "@/lib/incomeTax";
-import { findSalaryRule, storeServiceCommission, type SalaryRule } from "@/lib/payrollRules";
+import { hasSalarySetting } from "@/lib/payrollRules";
+import { draftSalary } from "@/lib/payrollDraft";
+import { loadSalarySettings, type EffectiveSalarySetting } from "@/lib/salarySettings";
 import Topbar from "../Topbar";
 import SettingsTabs from "../SettingsTabs";
 import MonthSelect from "../MonthSelect";
 import SalaryRow from "./SalaryRow";
 import PayrollPasswordGate from "./PayrollPasswordGate";
-import PayrollPasswordForm from "./PayrollPasswordForm";
-import InsuranceRateForm from "./InsuranceRateForm";
 
 const ROLE_LABEL: Record<string, string> = { ACCOUNTANT: "リベ大・閲覧専用", OWNER: "オーナー全権限", MANAGER: "マネージャー権限", STAFF: "スタッフ権限" };
 
@@ -69,52 +69,43 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
   const salaries = await prisma.salary.findMany({ where: { staffId: { in: staffIds }, yearMonth: selectedMonthValue } });
   const salaryByStaff = new Map(salaries.map((s) => [s.staffId, s]));
 
-  // 給料が未保存で自動計算ルールがあるスタッフは、オーナーにだけ「仮登録」の額を表示する（保存して確定）
+  // 給料が未保存で給料設定があるスタッフは、オーナーにだけ「仮登録」の額を表示する（保存して確定）
   const [selYear, selMonth] = selectedMonthValue.split("-").map(Number);
-  const draftRules = new Map<string, SalaryRule>();
-  if (canEdit) {
-    for (const s of staffList) {
-      if (salaryByStaff.has(s.id)) continue;
-      const rule = findSalaryRule(s.name, s.store?.slug);
-      if (rule) draftRules.set(s.id, rule);
-    }
-  }
-  const tierStoreIds = [...new Set(staffList.filter((s) => draftRules.get(s.id)?.storeServiceTiers && s.storeId).map((s) => s.storeId!))];
-  const storeServiceSales = new Map<string, number>();
-  if (tierStoreIds.length) {
+  const settings = canEdit ? await loadSalarySettings(staffList.filter((s) => !salaryByStaff.has(s.id))) : new Map<string, EffectiveSalarySetting>();
+  const draftSettings = new Map([...settings].filter(([, v]) => hasSalarySetting(v)));
+  const salesStoreIds = [
+    ...new Set(staffList.filter((s) => s.storeId && (draftSettings.get(s.id)?.serviceTiers.length || draftSettings.get(s.id)?.productRate)).map((s) => s.storeId!)),
+  ];
+  const storeSales = new Map<string, { service: number; product: number }>();
+  if (salesStoreIds.length) {
     const monthVisits = await prisma.visit.findMany({
-      where: { storeId: { in: tierStoreIds }, date: { gte: jstDate(selYear, selMonth - 1, 1), lt: jstDate(selYear, selMonth, 1) } },
-      select: { storeId: true, amount: true, pointAmount: true },
+      where: { storeId: { in: salesStoreIds }, date: { gte: jstDate(selYear, selMonth - 1, 1), lt: jstDate(selYear, selMonth, 1) } },
+      select: { storeId: true, amount: true, pointAmount: true, productAmount: true },
     });
-    for (const v of monthVisits) storeServiceSales.set(v.storeId, (storeServiceSales.get(v.storeId) ?? 0) + visitServiceTotal(v));
+    for (const v of monthVisits) {
+      const cur = storeSales.get(v.storeId) ?? { service: 0, product: 0 };
+      cur.service += visitServiceTotal(v);
+      cur.product += v.productAmount ?? 0;
+      storeSales.set(v.storeId, cur);
+    }
   }
 
   const rows = staffList.map((s) => {
     const saved = salaryByStaff.get(s.id);
-    const rule = draftRules.get(s.id);
-    if (saved || !rule) {
+    const setting = draftSettings.get(s.id);
+    if (saved || !setting) {
       return {
         staff: s,
         draftNote: null as string | null,
         values: saved ?? { baseSalary: 0, serviceCommission: 0, productCommission: 0, specialAllowance: 0, employmentInsurance: 0, incomeTax: 0, residentTax: 0, memo: null as string | null },
       };
     }
-    let serviceCommission = 0;
-    let draftNote = `基本給 ${yen(rule.baseSalary)}`;
-    if (rule.storeServiceTiers) {
-      const sales = storeServiceSales.get(s.storeId ?? "") ?? 0;
-      const commission = storeServiceCommission(sales, rule.storeServiceTiers);
-      serviceCommission = commission.amount;
-      draftNote += `・技術歩合＝${s.store?.name ?? "店舗"}の${selMonth}月技術売上（ポイント込み）${yen(sales)}×${commission.rate}%`;
-    }
-    const gross = rule.baseSalary + serviceCommission;
-    const employmentInsurance = Math.round((gross * (s.store?.insuranceRate ?? 0)) / 100);
-    const incomeTax = calcIncomeTax(gross - employmentInsurance);
-    return {
-      staff: s,
-      draftNote,
-      values: { baseSalary: rule.baseSalary, serviceCommission, productCommission: 0, specialAllowance: 0, employmentInsurance, incomeTax, residentTax: 0, memo: null as string | null },
-    };
+    const draft = draftSalary(setting, storeSales.get(s.storeId ?? "") ?? { service: 0, product: 0 }, {
+      insuranceRate: s.store?.insuranceRate ?? 0,
+      storeName: s.store?.name ?? "店舗",
+      month: selMonth,
+    });
+    return { staff: s, draftNote: draft.note, values: draft.values };
   });
 
   const totals = rows.reduce(
@@ -127,14 +118,6 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     { gross: 0, deduction: 0, net: 0 }
   );
 
-  const settingsStores = canEdit
-    ? await prisma.store.findMany({
-        where: { kind: { not: "VINTAGE" }, ...(storeId ? { id: storeId } : {}) },
-        orderBy: { createdAt: "asc" },
-        select: { id: true, name: true, payrollPassword: true, insuranceRate: true },
-      })
-    : [];
-
   return (
     <>
       <Topbar title={session.role === "ACCOUNTANT" ? "スタッフ給与（閲覧専用）" : "設定・給料"} scopeLabel={scopeLabel} roleLabel={ROLE_LABEL[session.role!]} />
@@ -142,25 +125,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
         {session.role !== "ACCOUNTANT" && <SettingsTabs isOwner={session.role === "OWNER"} />}
 
         {canEdit && (
-          <div className="grid-2" style={{ marginBottom: 16 }}>
-            <div className="card card-pad">
-              <div className="card-title">給料閲覧用パスワード</div>
-              <div className="card-sub">スタッフ・マネージャーが自店舗の給料を見る際に入力するパスワードです。</div>
-              <div>
-                {settingsStores.map((s) => (
-                  <PayrollPasswordForm key={s.id} storeId={s.id} storeName={s.name} isSet={!!s.payrollPassword} />
-                ))}
-              </div>
-            </div>
-            <div className="card card-pad">
-              <div className="card-title">雇用保険料率</div>
-              <div className="card-sub">労働者負担分の料率（%）。年度ごとに改定されるため、毎年確認して更新してください。</div>
-              <div>
-                {settingsStores.map((s) => (
-                  <InsuranceRateForm key={s.id} storeId={s.id} storeName={s.name} rate={s.insuranceRate} />
-                ))}
-              </div>
-            </div>
+          <div className="card-sub" style={{ margin: "0 0 12px" }}>
+            基本給・歩合の率・住民税・給料閲覧用パスワード・雇用保険料率は「<Link href="/payroll/settings">給料設定</Link>」で変更できます。
           </div>
         )}
 
