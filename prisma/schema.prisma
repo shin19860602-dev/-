@@ -159,7 +159,9 @@ model SalarySetting {
   // 技術歩合：所属店舗のその月の技術売上（ポイント込み）全体に、該当段階の率をかける。[{ "min": 710000, "rate": 2 }, ...]
   serviceTiers Json?
   productRate  Float @default(0) // 商品歩合：所属店舗のその月の店販売上（税抜＝税込÷1.1）×率（%）
-  residentTax  Int   @default(0) // 住民税（月額・自治体の通知額）
+  residentTax  Int   @default(0) // 住民税（月額・自治体の通知額）。下の月別の登録がない月に使う
+  // 住民税の月別の額（1年分＝6月〜翌5月）。{ "2026-06": 12300, "2026-07": 12000, ... }
+  residentTaxSchedule Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

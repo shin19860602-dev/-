@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveSalarySetting } from "./actions";
 import { yen } from "@/lib/analytics";
 import { sanitizeAmountInput } from "@/lib/format";
-import type { CommissionTier } from "@/lib/payrollRules";
+import { residentTaxMonths, type CommissionTier } from "@/lib/payrollRules";
 
 type Props = {
   staffId: string;
@@ -16,7 +16,11 @@ type Props = {
   serviceTiers: CommissionTier[];
   productRate: number;
   residentTax: number;
+  residentTaxSchedule: Record<string, number>;
+  currentFiscalYear: number; // 今の住民税の年度（6月始まりの年）
 };
+
+const monthLabel = (yearMonth: string) => `${Number(yearMonth.slice(5))}月`;
 
 const SOURCE_LABEL = { saved: "設定済み", default: "初期値（未保存）", none: "未設定" } as const;
 
@@ -31,12 +35,21 @@ export default function SalarySettingForm(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [tiers, setTiers] = useState<{ min: string; rate: string }[]>([]);
+  const [taxYear, setTaxYear] = useState(props.currentFiscalYear);
+  const [taxMonths, setTaxMonths] = useState<string[]>([]);
+
+  const scheduleFor = (year: number) => residentTaxMonths(year).map((ym) => (props.residentTaxSchedule[ym] !== undefined ? String(props.residentTaxSchedule[ym]) : ""));
 
   function startEdit() {
     setTiers(props.serviceTiers.length ? props.serviceTiers.map((t) => ({ min: String(t.min), rate: String(t.rate) })) : [{ min: "", rate: "" }]);
+    setTaxYear(props.currentFiscalYear);
+    setTaxMonths(scheduleFor(props.currentFiscalYear));
     setError(null);
     setEditing(true);
   }
+
+  const viewMonths = residentTaxMonths(props.currentFiscalYear);
+  const hasViewSchedule = viewMonths.some((ym) => props.residentTaxSchedule[ym] !== undefined);
 
   const title = (
     <div className="title" style={{ marginBottom: 6 }}>
@@ -67,7 +80,18 @@ export default function SalarySettingForm(props: Props) {
             </div>
           )}
           <div className="meta">商品歩合（店舗の店販売上・税抜）　{props.productRate > 0 ? `${props.productRate}%` : "なし"}</div>
-          <div className="meta">住民税（月額）　{yen(props.residentTax)}</div>
+          <div className="meta">
+            住民税（{props.currentFiscalYear}年6月〜{props.currentFiscalYear + 1}年5月）　{hasViewSchedule ? "" : `毎月 ${yen(props.residentTax)}`}
+          </div>
+          {hasViewSchedule && (
+            <div className="meta" style={{ paddingLeft: 12, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: "0 10px" }}>
+              {viewMonths.map((ym) => (
+                <div key={ym}>
+                  {monthLabel(ym)} {yen(props.residentTaxSchedule[ym] ?? props.residentTax)}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         <button type="button" className="btn-ghost" style={{ padding: "5px 12px", fontSize: 11.5 }} onClick={startEdit}>
           {props.source === "none" ? "設定" : "変更"}
@@ -105,7 +129,7 @@ export default function SalarySettingForm(props: Props) {
           <input className="field-input" name="productRate" type="text" inputMode="decimal" defaultValue={props.productRate || ""} placeholder="例：10" />
         </div>
         <div>
-          <label className="form-label">住民税（円・月額）</label>
+          <label className="form-label">住民税（円・下の1年分を入れていない月の額）</label>
           <input className="field-input" name="residentTax" type="text" inputMode="numeric" defaultValue={props.residentTax || ""} onChange={sanitizeAmountInput} />
         </div>
       </div>
@@ -146,6 +170,53 @@ export default function SalarySettingForm(props: Props) {
             段階を追加
           </button>
         </div>
+      </div>
+
+      <label className="form-label">住民税の1年分（自治体の通知書の月ごとの額。空欄の月は上の額を使います）</label>
+      <input type="hidden" name="residentTaxYear" value={taxYear} />
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+        <select
+          className="field-input"
+          style={{ width: "auto" }}
+          value={taxYear}
+          onChange={(e) => {
+            const year = Number(e.target.value);
+            setTaxYear(year);
+            setTaxMonths(scheduleFor(year));
+          }}
+        >
+          {[props.currentFiscalYear - 1, props.currentFiscalYear, props.currentFiscalYear + 1].map((y) => (
+            <option key={y} value={y}>
+              {y}年6月〜{y + 1}年5月
+            </option>
+          ))}
+        </select>
+        <button
+          type="button"
+          className="btn-ghost"
+          style={{ padding: "4px 10px", fontSize: 11.5 }}
+          onClick={() => setTaxMonths((cur) => cur.map((v, i) => (i >= 2 ? cur[1] : v)))}
+        >
+          7月の額を8月〜翌5月にコピー
+        </button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))", gap: 8, marginBottom: 12 }}>
+        {residentTaxMonths(taxYear).map((ym, i) => (
+          <div key={ym}>
+            <label className="form-label">{i === 7 ? `${ym.slice(0, 4)}年` : ""}{monthLabel(ym)}</label>
+            <input
+              className="field-input"
+              name="residentTaxMonth"
+              type="text"
+              inputMode="numeric"
+              value={taxMonths[i] ?? ""}
+              onChange={(e) => {
+                const value = e.target.value.replace(/[^0-9０-９]/g, "");
+                setTaxMonths((cur) => cur.map((v, j) => (j === i ? value : v)));
+              }}
+            />
+          </div>
+        ))}
       </div>
 
       <div style={{ display: "flex", gap: 8 }}>

@@ -103,7 +103,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
     const draft = draftSalary(setting, storeSales.get(s.storeId ?? "") ?? { service: 0, product: 0 }, {
       insuranceRate: s.store?.insuranceRate ?? 0,
       storeName: s.store?.name ?? "店舗",
-      month: selMonth,
+      yearMonth: selectedMonthValue,
     });
     return { staff: s, draftNote: draft.note, values: draft.values };
   });

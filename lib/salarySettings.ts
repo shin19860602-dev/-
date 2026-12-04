@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { findDefaultSalaryRule, parseServiceTiers, type SalarySettingValues } from "@/lib/payrollRules";
+import { findDefaultSalaryRule, parseResidentTaxSchedule, parseServiceTiers, type SalarySettingValues } from "@/lib/payrollRules";
 
 export type EffectiveSalarySetting = SalarySettingValues & { source: "saved" | "default" };
 
@@ -17,6 +17,7 @@ export async function loadSalarySettings(staffList: { id: string; name: string; 
         serviceTiers: parseServiceTiers(row.serviceTiers),
         productRate: row.productRate,
         residentTax: row.residentTax,
+        residentTaxSchedule: parseResidentTaxSchedule(row.residentTaxSchedule),
       });
       continue;
     }

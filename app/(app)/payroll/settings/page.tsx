@@ -3,6 +3,8 @@ import { requireSession } from "@/lib/session";
 import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
 import { loadSalarySettings } from "@/lib/salarySettings";
+import { jstParts } from "@/lib/date";
+import { residentTaxFiscalYear } from "@/lib/payrollRules";
 import Topbar from "../../Topbar";
 import SettingsTabs from "../../SettingsTabs";
 import PayrollPasswordForm from "../PayrollPasswordForm";
@@ -32,6 +34,8 @@ export default async function PayrollSettingsPage({ searchParams }: { searchPara
     }),
   ]);
   const settings = await loadSalarySettings(staffList);
+  const nowJst = jstParts(new Date());
+  const currentFiscalYear = residentTaxFiscalYear(`${nowJst.year}-${String(nowJst.month + 1).padStart(2, "0")}`);
 
   return (
     <>
@@ -42,7 +46,7 @@ export default async function PayrollSettingsPage({ searchParams }: { searchPara
         <div className="card card-pad" style={{ marginBottom: 16 }}>
           <div className="card-title">スタッフごとの給料設定</div>
           <div className="card-sub">
-            ここで決めた基本給・歩合・住民税をもとに、給料画面で未保存の月を「仮登録」として自動計算します。
+            住民税は6月〜翌5月の1年分を月ごとに登録できます。ここで決めた基本給・歩合・住民税をもとに、給料画面で未保存の月を「仮登録」として自動計算します。
             保存済みの給料は変わりません。技術歩合・商品歩合は、所属店舗のその月の売上で計算します。
           </div>
           {staffList.map((s) => {
@@ -58,6 +62,8 @@ export default async function PayrollSettingsPage({ searchParams }: { searchPara
                 serviceTiers={setting?.serviceTiers ?? []}
                 productRate={setting?.productRate ?? 0}
                 residentTax={setting?.residentTax ?? 0}
+                residentTaxSchedule={setting?.residentTaxSchedule ?? {}}
+                currentFiscalYear={currentFiscalYear}
               />
             );
           })}
