@@ -75,6 +75,7 @@ model Staff {
   primaryCustomers  Customer[] @relation("PrimaryStaff")
   salaries          Salary[]
   salarySetting     SalarySetting?
+  yearEndAdjustments YearEndAdjustment[]
   vintageSales      VintageSale[]
   expenses          Expense[]
   cashCollections   CashCollection[]
@@ -307,4 +308,18 @@ model VintageTag {
   sortOrder Int      @default(0) // 表示順（種別ごとに小さい順）
   active    Boolean  @default(true)
   createdAt DateTime @default(now())
+}
+
+// 年末調整（スタッフごと・年ごと）。控除の入力値をJSONで保存し、1年分の給料は Salary から集計する
+model YearEndAdjustment {
+  id      String @id @default(cuid())
+  staffId String
+  staff   Staff  @relation(fields: [staffId], references: [id])
+  year    Int // 年分（例：2026 → 2025年12月分〜2026年11月分の給料）
+  input   Json // 前職・扶養・保険などの控除（lib/yearEndAdjustment.ts の YearEndInput）
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([staffId, year])
 }
