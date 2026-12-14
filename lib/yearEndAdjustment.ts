@@ -10,8 +10,16 @@ export type YearEndInput = {
   // 控除（申告書から）
   otherSocialInsurance: number; // 給料天引き以外の社会保険料（国民年金・国民健康保険など）
   smallBusinessMutualAid: number; // 小規模企業共済等掛金（iDeCoなど）
-  lifeInsurance: number; // 生命保険料控除額（申告書で計算した額）
-  earthquakeInsurance: number; // 地震保険料控除額
+  // 生命保険：控除証明書（はがき）の1年間の保険料。種類ごとの合計
+  lifeGeneralNew: number; // 一般（新制度）
+  lifeGeneralOld: number; // 一般（旧制度）
+  lifeMedical: number; // 介護医療
+  lifePensionNew: number; // 個人年金（新制度）
+  lifePensionOld: number; // 個人年金（旧制度）
+  childrenUnder23: number; // 23歳未満の扶養親族の人数（16歳未満も含む。一般・新制度の上限が6万円になる）
+  lifeInsurance: number; // 計算済みの控除額。上の保険料がすべて空のときだけ使う
+  earthquakeInsurance: number; // 地震保険料（払った額。控除は5万円まで）
+  earthquakeOldLong: number; // 旧長期損害保険料（払った額）
   spouse: number; // 配偶者控除・配偶者特別控除の額
   dependentsGeneral: number; // 一般の扶養親族（16〜18歳・23〜69歳）の人数：38万円
   dependentsSpecific: number; // 特定扶養親族（19〜22歳）の人数：63万円
@@ -29,8 +37,15 @@ export const YEAR_END_NUMBER_FIELDS = [
   "prevIncomeTax",
   "otherSocialInsurance",
   "smallBusinessMutualAid",
+  "lifeGeneralNew",
+  "lifeGeneralOld",
+  "lifeMedical",
+  "lifePensionNew",
+  "lifePensionOld",
+  "childrenUnder23",
   "lifeInsurance",
   "earthquakeInsurance",
+  "earthquakeOldLong",
   "spouse",
   "dependentsGeneral",
   "dependentsSpecific",
@@ -47,8 +62,15 @@ export const EMPTY_YEAR_END_INPUT: YearEndInput = {
   prevIncomeTax: 0,
   otherSocialInsurance: 0,
   smallBusinessMutualAid: 0,
+  lifeGeneralNew: 0,
+  lifeGeneralOld: 0,
+  lifeMedical: 0,
+  lifePensionNew: 0,
+  lifePensionOld: 0,
+  childrenUnder23: 0,
   lifeInsurance: 0,
   earthquakeInsurance: 0,
+  earthquakeOldLong: 0,
   spouse: 0,
   dependentsGeneral: 0,
   dependentsSpecific: 0,
@@ -65,6 +87,66 @@ export const LIFE_INSURANCE_MAX = 120000;
 export const EARTHQUAKE_INSURANCE_MAX = 50000;
 export const SPOUSE_MAX = 380000;
 export const DEPENDENT_AMOUNTS = { general: 380000, specific: 630000, elderly: 480000, elderlyLiving: 580000 };
+
+// 生命保険料控除の計算式（国税庁タックスアンサー No.1140）。1円未満は切り上げ
+function lifeNew(paid: number): number {
+  if (paid <= 20_000) return paid;
+  if (paid <= 40_000) return Math.ceil(paid / 2) + 10_000;
+  if (paid <= 80_000) return Math.ceil(paid / 4) + 20_000;
+  return 40_000;
+}
+
+// 23歳未満の扶養親族がいる人の一般・新制度（令和8・9年分の特例）
+function lifeNewWithChild(paid: number): number {
+  if (paid <= 30_000) return paid;
+  if (paid <= 60_000) return Math.ceil(paid / 2) + 15_000;
+  if (paid <= 120_000) return Math.ceil(paid / 4) + 30_000;
+  return 60_000;
+}
+
+function lifeOld(paid: number): number {
+  if (paid <= 25_000) return paid;
+  if (paid <= 50_000) return Math.ceil(paid / 2) + 12_500;
+  if (paid <= 100_000) return Math.ceil(paid / 4) + 25_000;
+  return 50_000;
+}
+
+// 新旧の両方があるとき：「新＋旧（上限あり）」と「旧だけ」の有利なほう
+function combineLife(newDeduction: number, oldDeduction: number, cap: number): number {
+  return Math.max(Math.min(newDeduction + oldDeduction, cap), oldDeduction);
+}
+
+export type LifeInsuranceDetail = {
+  fromPremiums: boolean; // はがきの保険料から計算したか（falseなら控除額の直接入力）
+  general: number;
+  medical: number;
+  pension: number;
+  total: number; // 12万円まで
+};
+
+export function lifeInsuranceDeduction(input: YearEndInput): LifeInsuranceDetail {
+  const fromPremiums =
+    input.lifeGeneralNew + input.lifeGeneralOld + input.lifeMedical + input.lifePensionNew + input.lifePensionOld > 0;
+  if (!fromPremiums) {
+    return { fromPremiums, general: 0, medical: 0, pension: 0, total: Math.min(input.lifeInsurance, LIFE_INSURANCE_MAX) };
+  }
+  const hasChild = input.childrenUnder23 > 0;
+  const general = combineLife(
+    hasChild ? lifeNewWithChild(input.lifeGeneralNew) : lifeNew(input.lifeGeneralNew),
+    lifeOld(input.lifeGeneralOld),
+    // 特例の上限6万円は、新制度の保険料を払っている場合だけ
+    hasChild && input.lifeGeneralNew > 0 ? 60_000 : 40_000,
+  );
+  const medical = lifeNew(input.lifeMedical);
+  const pension = combineLife(lifeNew(input.lifePensionNew), lifeOld(input.lifePensionOld), 40_000);
+  return { fromPremiums, general, medical, pension, total: Math.min(general + medical + pension, LIFE_INSURANCE_MAX) };
+}
+
+// 地震保険料控除（国税庁タックスアンサー No.1145）
+export function earthquakeInsuranceDeduction(earthquake: number, oldLong: number): number {
+  const old = oldLong <= 10_000 ? oldLong : oldLong <= 20_000 ? Math.ceil(oldLong / 2) + 5_000 : 15_000;
+  return Math.min(Math.min(earthquake, EARTHQUAKE_INSURANCE_MAX) + old, EARTHQUAKE_INSURANCE_MAX);
+}
 
 // 年末調整の対象＝その年に支払った給料（翌月10日払い）→ 前年12月分〜その年11月分
 export function yearEndSalaryMonths(year: number): string[] {
@@ -140,8 +222,8 @@ export function calcYearEnd(totals: YearEndTotals, input: YearEndInput): YearEnd
   const totalPay = totals.pay + input.prevPay;
   const income = employmentIncome(totalPay);
   const socialInsurance = totals.employmentInsurance + input.prevSocialInsurance + input.otherSocialInsurance;
-  const lifeInsurance = Math.min(input.lifeInsurance, LIFE_INSURANCE_MAX);
-  const earthquakeInsurance = Math.min(input.earthquakeInsurance, EARTHQUAKE_INSURANCE_MAX);
+  const lifeInsurance = lifeInsuranceDeduction(input).total;
+  const earthquakeInsurance = earthquakeInsuranceDeduction(input.earthquakeInsurance, input.earthquakeOldLong);
   const spouse = Math.min(input.spouse, SPOUSE_MAX);
   const dependents =
     input.dependentsGeneral * DEPENDENT_AMOUNTS.general +
@@ -213,9 +295,8 @@ export function parseYearEndForm(get: (key: string) => string): { ok: true; valu
     values[key] = n;
   }
   if (values.lifeInsurance > LIFE_INSURANCE_MAX) return { ok: false, error: "生命保険料控除は12万円までです。" };
-  if (values.earthquakeInsurance > EARTHQUAKE_INSURANCE_MAX) return { ok: false, error: "地震保険料控除は5万円までです。" };
   if (values.spouse > SPOUSE_MAX) return { ok: false, error: "配偶者（特別）控除は38万円までです。" };
-  for (const key of ["dependentsGeneral", "dependentsSpecific", "dependentsElderly", "dependentsElderlyLiving"] as const) {
+  for (const key of ["dependentsGeneral", "dependentsSpecific", "dependentsElderly", "dependentsElderlyLiving", "childrenUnder23"] as const) {
     if (values[key] > 20) return { ok: false, error: "扶養の人数が多すぎます。" };
   }
   values.memo = get("memo").slice(0, 500);

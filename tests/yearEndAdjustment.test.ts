@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   basicDeduction,
   calcYearEnd,
+  earthquakeInsuranceDeduction,
   EMPTY_YEAR_END_INPUT,
   employmentIncome,
   incomeTaxOnTaxable,
+  lifeInsuranceDeduction,
   parseYearEndForm,
   parseYearEndInput,
   yearEndSalaryMonths,
@@ -95,4 +97,54 @@ test("保存済みJSONの読み込み", () => {
   assert.equal(v.lifeInsurance, 0);
   assert.equal(v.memo, "");
   assert.deepEqual(parseYearEndInput(null), EMPTY_YEAR_END_INPUT);
+});
+
+const life = (v: Partial<typeof EMPTY_YEAR_END_INPUT>) => lifeInsuranceDeduction({ ...EMPTY_YEAR_END_INPUT, ...v });
+
+test("生命保険：新制度の計算式と1円未満の切り上げ", () => {
+  for (const [paid, expected] of [[20_000, 20_000], [20_001, 20_001], [40_000, 30_000], [60_000, 35_000], [60_001, 35_001], [80_000, 40_000], [500_000, 40_000]]) {
+    assert.equal(life({ lifeGeneralNew: paid }).general, expected);
+    assert.equal(life({ lifeMedical: paid }).medical, expected);
+    assert.equal(life({ lifePensionNew: paid }).pension, expected);
+  }
+});
+
+test("生命保険：旧制度の計算式", () => {
+  for (const [paid, expected] of [[25_000, 25_000], [50_000, 37_500], [100_000, 50_000], [300_000, 50_000]]) {
+    assert.equal(life({ lifeGeneralOld: paid }).general, expected);
+    assert.equal(life({ lifePensionOld: paid }).pension, expected);
+  }
+});
+
+test("生命保険：新旧両方は有利なほう、23歳未満の扶養がいれば一般だけ上限6万円", () => {
+  assert.equal(life({ lifeGeneralNew: 80_000, lifeGeneralOld: 50_000 }).general, 40_000);
+  assert.equal(life({ lifeGeneralNew: 80_000, lifeGeneralOld: 100_000 }).general, 50_000);
+  assert.equal(life({ lifeGeneralNew: 30_000, childrenUnder23: 1 }).general, 30_000);
+  assert.equal(life({ lifeGeneralNew: 60_000, childrenUnder23: 1 }).general, 45_000);
+  assert.equal(life({ lifeGeneralNew: 120_000, childrenUnder23: 2 }).general, 60_000);
+  assert.equal(life({ lifeGeneralNew: 20_000, lifeGeneralOld: 100_000, childrenUnder23: 1 }).general, 60_000);
+  assert.equal(life({ lifeGeneralOld: 300_000, childrenUnder23: 1 }).general, 50_000);
+  assert.equal(life({ lifeMedical: 120_000, childrenUnder23: 1 }).medical, 40_000);
+});
+
+test("生命保険：合計12万円まで。保険料があれば直接入力の控除額は使わない", () => {
+  assert.equal(life({ lifeGeneralNew: 200_000, lifeMedical: 200_000, lifePensionNew: 200_000, childrenUnder23: 1 }).total, 120_000);
+  assert.equal(life({ lifeGeneralNew: 60_000, lifeInsurance: 100_000 }).total, 35_000);
+  assert.equal(life({ lifeInsurance: 40_000 }).total, 40_000);
+});
+
+test("地震保険：旧長期と合わせて5万円まで", () => {
+  assert.equal(earthquakeInsuranceDeduction(30_000, 0), 30_000);
+  assert.equal(earthquakeInsuranceDeduction(70_000, 0), 50_000);
+  assert.equal(earthquakeInsuranceDeduction(0, 10_000), 10_000);
+  assert.equal(earthquakeInsuranceDeduction(0, 15_000), 12_500);
+  assert.equal(earthquakeInsuranceDeduction(0, 90_000), 15_000);
+  assert.equal(earthquakeInsuranceDeduction(45_000, 20_000), 50_000);
+});
+
+test("はがきの保険料が年税額の計算に入る", () => {
+  const r = calcYearEnd({ pay: 4_500_000, employmentInsurance: 27_000, incomeTax: 120_000, months: 12 }, { ...EMPTY_YEAR_END_INPUT, lifeGeneralNew: 60_000, earthquakeInsurance: 60_000 });
+  assert.equal(r.lifeInsurance, 35_000);
+  assert.equal(r.earthquakeInsurance, 50_000);
+  assert.equal(r.taxableIncome, 2_008_000);
 });

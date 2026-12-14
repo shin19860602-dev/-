@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { saveYearEndAdjustment } from "./actions";
 import { yen } from "@/lib/analytics";
-import { calcYearEnd, parseYearEndForm, type YearEndInput, type YearEndResult, type YearEndTotals } from "@/lib/yearEndAdjustment";
+import { calcYearEnd, lifeInsuranceDeduction, parseYearEndForm, type YearEndInput, type YearEndResult, type YearEndTotals } from "@/lib/yearEndAdjustment";
 
 type Props = {
   staffId: string;
@@ -19,7 +19,7 @@ type Props = {
 
 type NumberKey = Exclude<keyof YearEndInput, "memo">;
 
-const SECTIONS: { title: string; fields: { key: NumberKey; label: string; unit?: "人" }[] }[] = [
+const SECTIONS: { id?: "life"; title: string; note?: string; fields: { key: NumberKey; label: string; unit?: "人" }[] }[] = [
   {
     title: "前の勤め先（今年の途中で入社した人だけ。前職の源泉徴収票から）",
     fields: [
@@ -29,12 +29,27 @@ const SECTIONS: { title: string; fields: { key: NumberKey; label: string; unit?:
     ],
   },
   {
-    title: "保険料（保険料控除申告書から）",
+    id: "life",
+    title: "生命保険のはがき（控除証明書）",
+    note: "はがきの「12月末までの見込み額（申告額）」をそのまま入れてください。控除額は自動で計算します。同じ種類のはがきが2枚以上あるときは、足した金額を入れます。",
     fields: [
-      { key: "otherSocialInsurance", label: "給料天引き以外の社会保険料（国民年金・国保など）" },
-      { key: "smallBusinessMutualAid", label: "小規模企業共済等掛金（iDeCoなど）" },
-      { key: "lifeInsurance", label: "生命保険料控除額（最大12万円）" },
-      { key: "earthquakeInsurance", label: "地震保険料控除額（最大5万円）" },
+      { key: "lifeGeneralNew", label: "一般の生命保険・新制度" },
+      { key: "lifeGeneralOld", label: "一般の生命保険・旧制度" },
+      { key: "lifeMedical", label: "介護医療保険" },
+      { key: "lifePensionNew", label: "個人年金保険・新制度" },
+      { key: "lifePensionOld", label: "個人年金保険・旧制度" },
+      { key: "childrenUnder23", label: "23歳未満の扶養家族（16歳未満も数える）", unit: "人" },
+      { key: "lifeInsurance", label: "控除額を直接入れる（上の保険料を入れないときだけ）" },
+    ],
+  },
+  {
+    title: "そのほかの保険・年金のはがき",
+    note: "1年間に払った金額をそのまま入れてください。",
+    fields: [
+      { key: "earthquakeInsurance", label: "地震保険料" },
+      { key: "earthquakeOldLong", label: "旧長期損害保険料（はがきに書いてある場合だけ）" },
+      { key: "otherSocialInsurance", label: "国民年金・国民健康保険など（合計）" },
+      { key: "smallBusinessMutualAid", label: "iDeCo・小規模企業共済" },
     ],
   },
   {
@@ -126,6 +141,7 @@ export default function YearEndForm(props: Props) {
   }
 
   const preview = editing ? parseYearEndForm((k) => values[k] ?? "") : null;
+  const life = preview?.ok ? lifeInsuranceDeduction(preview.values) : null;
   const liveResult = preview?.ok ? calcYearEnd(props.totals, preview.values) : props.result;
 
   const title = (
@@ -175,6 +191,7 @@ export default function YearEndForm(props: Props) {
       {SECTIONS.map((section) => (
         <div key={section.title} style={{ marginBottom: 12 }}>
           <div className="form-label" style={{ fontWeight: 700, marginBottom: 6 }}>{section.title}</div>
+          {section.note && <div className="meta" style={{ marginBottom: 8, fontSize: 12 }}>{section.note}</div>}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 10 }}>
             {section.fields.map((f) => (
               <div key={f.key}>
@@ -192,6 +209,12 @@ export default function YearEndForm(props: Props) {
               </div>
             ))}
           </div>
+          {section.id === "life" && life && life.total > 0 && (
+            <div className="meta" style={{ marginTop: 8, fontSize: 12.5, fontWeight: 700 }}>
+              生命保険料控除：{yen(life.total)}
+              {life.fromPremiums && `（一般 ${yen(life.general)}・介護医療 ${yen(life.medical)}・個人年金 ${yen(life.pension)}／合計12万円まで）`}
+            </div>
+          )}
         </div>
       ))}
       <div style={{ marginBottom: 12 }}>
