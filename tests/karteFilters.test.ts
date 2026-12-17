@@ -7,7 +7,9 @@ test("性別・カテゴリ・来店期間は同一来店と店舗に絞り込�
   assert.equal(error, undefined);
   assert.deepEqual(where, {
     active: true, storeId: "store-a", gender: "female",
-    visits: { some: { storeId: "store-a", category: "カラー", date: {
+    visits: { some: { storeId: "store-a", OR: [
+      { category: "カラー" }, { category: { startsWith: "カラー／" } }, { category: { endsWith: "／カラー" } },
+    ], date: {
       gte: new Date("2026-09-30T15:00:00Z"), lt: new Date("2026-10-11T15:00:00Z"),
     } } },
   });
@@ -41,7 +43,10 @@ test("未分類はカテゴリ未登録と空文字の来店を、指定店舗�
   assert.equal(where.gender, "male");
   assert.deepEqual(where.visits?.some, {
     storeId: "store-a",
-    OR: [{ category: null }, { category: "" }],
+    AND: [
+      { OR: [{ category: null }, { category: "" }] },
+      { OR: [{ menuName: { not: "" } }, { amount: { gt: 0 } }, { pointAmount: { gt: 0 } }] },
+    ],
     date: { gte: new Date("2026-10-10T15:00:00Z"), lt: new Date("2026-10-11T15:00:00Z") },
   });
 });

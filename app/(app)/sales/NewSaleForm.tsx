@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { createVisit } from "./actions";
 import CustomerCombobox from "./CustomerCombobox";
+import CategoryPicker from "./CategoryPicker";
 import { sanitizeAmountInput } from "@/lib/format";
 import { categoriesForStoreKind } from "@/lib/categories";
 
@@ -44,7 +45,8 @@ export default function NewSaleForm({
   const kanaBufferRef = useRef("");
   const lastHiraganaRef = useRef("");
   const [storeId, setStoreId] = useState(fixedStoreId ?? stores[0]?.id ?? "");
-  const [category, setCategory] = useState<string | null>(null);
+  const [categories, setCategories] = useState<string[]>([]);
+  const [hasProduct, setHasProduct] = useState(false);
   const [customerMode, setCustomerMode] = useState<"existing" | "new">("existing");
   const [couponCustom, setCouponCustom] = useState(false);
   const [menuCustom, setMenuCustom] = useState(false);
@@ -97,7 +99,8 @@ export default function NewSaleForm({
               setCouponCustom(false);
               setMenuCustom(false);
               setProductCustom(false);
-              setCategory(null);
+              setHasProduct(false);
+              setCategories([]);
               setPaymentMethod("cash");
               kanaTouchedRef.current = false;
               kanaBufferRef.current = "";
@@ -123,7 +126,7 @@ export default function NewSaleForm({
                 value={storeId}
                 onChange={(e) => {
                   setStoreId(e.target.value);
-                  setCategory(null);
+                  setCategories([]);
                 }}
               >
                 {stores.map((s) => (
@@ -328,21 +331,7 @@ export default function NewSaleForm({
           </div>
 
           <div style={{ gridColumn: "span 2" }}>
-            <label className="form-label">分類（任意・集計に使用）</label>
-            <input type="hidden" name="category" value={category ?? ""} />
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {categoryOptions.map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  className={category === c ? "btn-primary" : "btn-ghost"}
-                  style={{ padding: "6px 12px", fontSize: 12 }}
-                  onClick={() => setCategory((cur) => (cur === c ? null : c))}
-                >
-                  {c}
-                </button>
-              ))}
-            </div>
+            <CategoryPicker options={categoryOptions} selected={categories} onChange={setCategories} hasProduct={hasProduct} />
           </div>
 
           <div>
@@ -381,7 +370,10 @@ export default function NewSaleForm({
               店販（任意）
               <button
                 type="button"
-                onClick={() => setProductCustom((v) => !v)}
+                onClick={() => {
+                  setProductCustom((v) => !v);
+                  setHasProduct(false);
+                }}
                 style={{ marginLeft: 8, fontSize: 11, color: "var(--accent)", background: "none", border: "none", cursor: "pointer", padding: 0 }}
               >
                 {productCustom ? "一覧から選ぶ" : "自由入力に切替"}
@@ -390,7 +382,7 @@ export default function NewSaleForm({
           </div>
           <div style={{ gridColumn: "span 2" }}>
             {productCustom || productOptions.length === 0 ? (
-              <input className="field-input" name="productName" placeholder="例：シャンプー" />
+              <input className="field-input" name="productName" placeholder="例：シャンプー" onChange={(e) => setHasProduct(e.target.value.trim() !== "")} />
             ) : (
               <select
                 className="field-select"
@@ -398,6 +390,7 @@ export default function NewSaleForm({
                 defaultValue=""
                 onChange={(e) => {
                   const item = productOptions.find((m) => m.name === e.target.value);
+                  setHasProduct(!!item);
                   if (productAmountRef.current) productAmountRef.current.value = item ? String(item.price) : "";
                 }}
               >

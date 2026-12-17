@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 import { jstDateWithTimeOf } from "@/lib/date";
 import { sanitizeDigits } from "@/lib/format";
+import { joinVisitCategories } from "@/lib/categories";
 import { checkTechnicalSale } from "@/lib/technicalSale";
 
 // 全角数字・カンマ等が混ざっていても金額として読み取る（空欄はundefined）
@@ -107,7 +108,7 @@ export async function createVisit(formData: FormData) {
       date,
       menuName: combinedMenuName,
       amount,
-      category: data.category || undefined,
+      category: joinVisitCategories([data.category ?? ""]) || undefined,
       pointAmount,
       productName,
       productAmount,
@@ -190,7 +191,7 @@ export async function updateVisit(formData: FormData) {
       date,
       menuName: menuName ?? "",
       amount,
-      category: data.category || null,
+      category: joinVisitCategories([data.category ?? ""]) || null,
       pointAmount: pointAmount ?? null,
       productName: productName ?? null,
       productAmount: productAmount ?? null,

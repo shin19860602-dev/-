@@ -4,7 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { updateVisit } from "./actions";
 import { sanitizeAmountInput } from "@/lib/format";
-import { categoriesForStoreKind } from "@/lib/categories";
+import { categoriesForStoreKind, parseVisitCategories } from "@/lib/categories";
+import CategoryPicker from "./CategoryPicker";
 import { jstParts } from "@/lib/date";
 
 const toDateInput = (date: Date) => {
@@ -29,7 +30,8 @@ export default function VisitEditForm({ visit, storeKind, onDone }: { visit: Edi
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<string>(visit.paymentMethod ?? "cash");
-  const [category, setCategory] = useState<string | null>(visit.category);
+  const [categories, setCategories] = useState<string[]>(parseVisitCategories(visit.category));
+  const [hasProduct, setHasProduct] = useState(!!visit.productName);
   const [pending, startTransition] = useTransition();
   const categoryOptions = categoriesForStoreKind(storeKind);
 
@@ -72,21 +74,7 @@ export default function VisitEditForm({ visit, storeKind, onDone }: { visit: Edi
         />
       </div>
       <div style={{ gridColumn: "1 / -1" }}>
-        <label className="form-label">分類（任意・集計に使用）</label>
-        <input type="hidden" name="category" value={category ?? ""} />
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {categoryOptions.map((c) => (
-            <button
-              key={c}
-              type="button"
-              className={category === c ? "btn-primary" : "btn-ghost"}
-              style={{ padding: "6px 12px", fontSize: 12 }}
-              onClick={() => setCategory((cur) => (cur === c ? null : c))}
-            >
-              {c}
-            </button>
-          ))}
-        </div>
+        <CategoryPicker options={categoryOptions} selected={categories} onChange={setCategories} hasProduct={hasProduct} />
       </div>
       <div>
         <label className="form-label">ポイント売上（任意・集計では技術売上に含めます）</label>
@@ -102,7 +90,7 @@ export default function VisitEditForm({ visit, storeKind, onDone }: { visit: Edi
       </div>
       <div>
         <label className="form-label">店販商品名（任意）</label>
-        <input className="field-input" name="productName" defaultValue={visit.productName ?? ""} />
+        <input className="field-input" name="productName" defaultValue={visit.productName ?? ""} onChange={(e) => setHasProduct(e.target.value.trim() !== "")} />
       </div>
       <div>
         <label className="form-label">店販金額（任意）</label>

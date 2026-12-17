@@ -4,6 +4,7 @@ import { resolveStoreScope } from "@/lib/scope";
 import { prisma } from "@/lib/prisma";
 import { dayBounds, monthBounds, yearToDateBounds, pctDelta, repeatRate, findVisits, yen, visitTotal, visitServiceTotal, summarizeVisits } from "@/lib/analytics";
 import { jstParts, jstDate } from "@/lib/date";
+import { serviceTotalsByCategory } from "@/lib/categories";
 import Topbar from "../Topbar";
 import LineChart from "../charts/LineChart";
 import BarList from "../charts/BarList";
@@ -124,13 +125,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const repeatDeltaPt = repeatThis - repeatLast;
 
   // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。技術売上はポイント込み。店販は別項目として合算する）
-  const categoryTotals = new Map<string, number>();
-  let categoryProductTotal = 0;
-  for (const v of thisMonthVisits) {
-    const key = v.category || "未分類";
-    categoryTotals.set(key, (categoryTotals.get(key) ?? 0) + visitServiceTotal(v));
-    categoryProductTotal += v.productAmount ?? 0;
-  }
+  const categoryTotals = serviceTotalsByCategory(thisMonthVisits);
+  const categoryProductTotal = thisMonthVisits.reduce((a, v) => a + (v.productAmount ?? 0), 0);
   if (categoryProductTotal > 0) categoryTotals.set("店販", categoryProductTotal);
   const categoryTotalSum = [...categoryTotals.values()].reduce((a, v) => a + v, 0) || 1;
   const categoryBars = [...categoryTotals.entries()]
@@ -290,7 +286,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
           <div className="card card-pad">
             <div className="card-title">カテゴリ別売上構成比（今月・{scopeLabel}）</div>
-            <div className="card-sub">売上登録時に選んだ分類の内訳</div>
+            <div className="card-sub">売上登録時に選んだ分類の内訳（2つ選んだ売上は半分ずつ）</div>
             <BarList
               bars={categoryBars.map((b) => ({ ...b, label: `${b.label} ${Math.round((b.value / categoryTotalSum) * 100)}%` }))}
               valueFormatter={yen}

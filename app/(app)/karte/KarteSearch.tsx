@@ -80,6 +80,7 @@ export default function KarteSearch({ categories }: { categories: string[] }) {
           <option value="">すべて</option>
           <option value="uncategorized">未分類</option>
           {categories.map((category) => <option key={category} value={category}>{category}</option>)}
+          <option value="product">店販</option>
         </select>
       </label>
       <label className="form-label">来店日（開始）

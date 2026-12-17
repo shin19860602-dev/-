@@ -5,6 +5,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteVisit } from "./actions";
 import { yen, visitTotal } from "@/lib/analytics";
+import { visitCategoryLabel } from "@/lib/categories";
 import VisitEditForm from "./VisitEditForm";
 
 const BADGE_CLASS: Record<string, string> = { a: "badge-store-a", b: "badge-store-b", c: "badge-store-c" };
@@ -64,7 +65,7 @@ export default function VisitsTable({ visits, canEdit }: { visits: Visit[]; canE
                 </td>
                 <td data-label="施術内容">
                   {v.menuName || "店販のみ"}
-                  {v.category && <span className="card-sub" style={{ margin: 0 }}>分類：{v.category}</span>}
+                  {visitCategoryLabel(v) && <span className="card-sub" style={{ margin: 0 }}>分類：{visitCategoryLabel(v)}</span>}
                   {v.productName && <span className="card-sub" style={{ margin: 0 }}>＋店販：{v.productName}</span>}
                   {v.pointAmount ? <span className="card-sub" style={{ margin: 0 }}>＋ポイント{yen(v.pointAmount)}</span> : null}
                 </td>

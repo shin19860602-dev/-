@@ -2,6 +2,7 @@ import { analyzeYear } from "@/lib/annualAnalysis";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { jstDate, jstParts } from "@/lib/date";
+import { serviceTotalsByCategory } from "@/lib/categories";
 import { visitServiceTotal, visitTotal, yen } from "@/lib/analytics";
 import LineChart from "../charts/LineChart";
 
@@ -39,7 +40,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
   const months = Array.from({ length: 12 }, (_, index) => ({
     month: index + 1, service: 0, product: 0, cash: 0, credit: 0, unknown: 0, points: 0, expense: 0, count: 0,
   }));
-  const categories = new Map<string, number>();
+  const categories = serviceTotalsByCategory(visits);
   for (const visit of visits) {
     const row = months[jstParts(visit.date).month];
     // service は技術売上＝現金＋クレジット＋ポイント（＋未登録）。cash/credit は技術分のみ（ポイント・商品を含めない）。
@@ -50,8 +51,6 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
     if (visit.paymentMethod === "cash") row.cash += visit.amount;
     else if (visit.paymentMethod === "credit") row.credit += visit.amount;
     else row.unknown += visit.amount + (visit.productAmount ?? 0);
-    const category = visit.category || "未分類";
-    categories.set(category, (categories.get(category) ?? 0) + visitServiceTotal(visit));
   }
   for (const expense of expenses) months[jstParts(expense.date).month].expense += expense.amount;
   const revenue = visits.reduce((sum, visit) => sum + visitTotal(visit), 0);
@@ -153,7 +152,7 @@ export default async function AnnualAnalytics({ year, storeId, scopeLabel, store
         const own = visits.filter(visit => visit.storeId === store.id);
         return <p key={store.id}>{store.name}　<strong>{yen(own.reduce((sum, visit) => sum + visitTotal(visit), 0))}</strong> ／ {countLabel(analyzeYear(own).count, analyzeYear(own).imported)}</p>;
       })}</div>
-      <div className="card card-pad"><div className="card-title">技術カテゴリ別の年間売上（ポイント含む）</div>{[...categories].sort((a, b) => b[1] - a[1]).map(([label, value]) => <p key={label}>{label}　<strong>{yen(value)}</strong></p>)}{!categories.size && <p>この年の記録はまだありません。</p>}</div>
+      <div className="card card-pad"><div className="card-title">技術カテゴリ別の年間売上（ポイント含む・2つ選んだ売上は半分ずつ）</div>{[...categories].sort((a, b) => b[1] - a[1]).map(([label, value]) => <p key={label}>{label}　<strong>{yen(value)}</strong></p>)}{!categories.size && <p>この年の記録はまだありません。</p>}</div>
     </div>
   </>;
 }
