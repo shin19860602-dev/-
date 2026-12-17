@@ -124,6 +124,14 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const visitsDelta = pctDelta(thisMonthVisits.length, lastMonthVisits.length);
   const repeatDeltaPt = repeatThis - repeatLast;
 
+  // 今月の客単価（来店1件あたり・ポイント込み）。分析画面の客単価と同じ数え方
+  const thisMonthSummary = summarizeVisits(thisMonthVisits);
+  const lastMonthSummary = summarizeVisits(lastMonthVisits);
+  const unitPriceCards = [
+    { label: "今月の客単価（技術）", value: thisMonthSummary.serviceAvg, delta: pctDelta(thisMonthSummary.serviceAvg, lastMonthSummary.serviceAvg) },
+    { label: "今月の客単価（総額）", value: thisMonthSummary.totalAvg, delta: pctDelta(thisMonthSummary.totalAvg, lastMonthSummary.totalAvg) },
+  ];
+
   // カテゴリ別売上構成比（売上登録時に選んだ分類ごと。技術売上はポイント込み。店販は別項目として合算する）
   const categoryTotals = serviceTotalsByCategory(thisMonthVisits);
   const categoryProductTotal = thisMonthVisits.reduce((a, v) => a + (v.productAmount ?? 0), 0);
@@ -235,7 +243,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
     <>
       <Topbar title="ダッシュボード" scopeLabel={scopeLabel} roleLabel={ROLE_LABEL[session.role!]} />
       <div className="view">
-        <div className="kpi-row">
+        <div className="kpi-row kpi-row-six">
           <div className="card kpi">
             <div className="kpi-label">本日の売上{!storeId ? "（全店）" : ""}</div>
             <div className="kpi-value">{yen(todayRevenue)}</div>
@@ -270,6 +278,15 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
               {repeatDeltaPt < 0 ? "▼" : "▲"} {Math.abs(repeatDeltaPt).toFixed(1)}pt 前月比
             </span>
           </div>
+          {unitPriceCards.map((card) => (
+            <div className="card kpi" key={card.label}>
+              <div className="kpi-label">{card.label}</div>
+              <div className="kpi-value">{yen(card.value)}</div>
+              <span className={`kpi-delta ${card.delta.dir === "down" ? "down" : "up"}`}>
+                {card.delta.dir === "down" ? "▼" : "▲"} {card.delta.pct.toFixed(1)}% 前月比
+              </span>
+            </div>
+          ))}
         </div>
 
         <div className="grid-2">

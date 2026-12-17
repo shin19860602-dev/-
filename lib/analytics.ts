@@ -130,6 +130,8 @@ export function summarizeVisits(
     serviceAvg: visitCount ? serviceTotal / visitCount : 0,
     productAvg: visitCount ? productTotal / visitCount : 0,
     pointAvg: visitCount ? pointTotal / visitCount : 0,
+    // 来店1件あたりの総額（技術＋商品）。serviceAvg と同じ来店件数で割るので、必ず serviceAvg 以上になる
+    totalAvg: visitCount ? total / visitCount : 0,
     avgPerCustomer: customerCount ? total / customerCount : 0,
     // 技術売上＝現金＋クレジット＋ポイント（＋未登録）、商品売上＝現金＋クレジット（＋未登録）の内訳
     breakdown: salesBreakdown(visits),

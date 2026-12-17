@@ -34,6 +34,18 @@ test("技術平均・客単価もポイント込みで二重加算しない", ()
   assert.equal(s.avgPerCustomer, 20000);
 });
 
+test("来店1件あたりの客単価：技術のみと総額", () => {
+  const s = summarizeVisits([
+    { amount: 8000, pointAmount: 2000, productAmount: 0, customer: customer("a") },
+    { amount: 6000, pointAmount: null, productAmount: 3000, customer: customer("a") },
+    { amount: 0, pointAmount: null, productAmount: 2000, customer: customer("b") },
+  ]);
+  assert.equal(s.serviceAvg, 16000 / 3);
+  assert.equal(s.totalAvg, 7000);
+  assert.ok(s.totalAvg >= s.serviceAvg);
+  assert.equal(summarizeVisits([]).totalAvg, 0);
+});
+
 test("空データは0", () => {
   const s = summarizeVisits([]);
   assert.equal(s.serviceTotal, 0);
