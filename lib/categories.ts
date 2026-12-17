@@ -10,7 +10,7 @@ export const LASH_CATEGORIES = [
   "下まつ毛エクステ",
   "まつ毛パーマ",
   "下まつ毛パーマ",
-  "ヘアカラー",
+  "カラー",
   "トリートメント",
 ];
 
@@ -28,8 +28,11 @@ export function categoriesForStoreKind(kind: string): string[] {
 export const MAX_VISIT_CATEGORIES = 2;
 export const CATEGORY_SEPARATOR = "／";
 
+// 以前の分類名 → 今の分類名。保存済みのデータは書き換えず、読むときにそろえる
+export const LEGACY_CATEGORY_NAMES: Record<string, string> = { ヘアカラー: "カラー" };
+
 export function parseVisitCategories(value: string | null | undefined): string[] {
-  const list = (value ?? "").split(CATEGORY_SEPARATOR).map((c) => c.trim()).filter(Boolean);
+  const list = (value ?? "").split(CATEGORY_SEPARATOR).map((c) => c.trim()).filter(Boolean).map((c) => LEGACY_CATEGORY_NAMES[c] ?? c);
   return [...new Set(list)].slice(0, MAX_VISIT_CATEGORIES);
 }
 

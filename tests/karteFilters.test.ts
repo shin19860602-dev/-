@@ -9,6 +9,7 @@ test("性別・カテゴリ・来店期間は同一来店と店舗に絞り込�
     active: true, storeId: "store-a", gender: "female",
     visits: { some: { storeId: "store-a", OR: [
       { category: "カラー" }, { category: { startsWith: "カラー／" } }, { category: { endsWith: "／カラー" } },
+      { category: "ヘアカラー" }, { category: { startsWith: "ヘアカラー／" } }, { category: { endsWith: "／ヘアカラー" } },
     ], date: {
       gte: new Date("2026-09-30T15:00:00Z"), lt: new Date("2026-10-11T15:00:00Z"),
     } } },

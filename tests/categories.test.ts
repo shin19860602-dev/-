@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { isProductOnlyVisit, joinVisitCategories, parseVisitCategories, serviceTotalsByCategory, toggleVisitCategory, visitCategoryLabel } from "../lib/categories";
+import { categoriesForStoreKind, isProductOnlyVisit, joinVisitCategories, parseVisitCategories, serviceTotalsByCategory, toggleVisitCategory, visitCategoryLabel } from "../lib/categories";
 import { buildKarteWhere } from "../lib/karteFilters";
 
 const visit = (v: object) => ({ category: null, menuName: "施術", amount: 0, pointAmount: null, productAmount: null, ...v });
@@ -47,4 +47,16 @@ test("店販だけの来店は「店販」で、未分類に入らない", () =>
 
 test("カルテ検索：店販は商品を買った来店を探す", () => {
   assert.deepEqual(buildKarteWhere({ category: "product" }, "store-a").where.visits?.some, { storeId: "store-a", productAmount: { gt: 0 } });
+});
+
+test("リアンのヘアカラーは美容室と同じ「カラー」に統一し、以前の登録分もまとめる", () => {
+  assert.ok(categoriesForStoreKind("LASH").includes("カラー"));
+  assert.ok(!categoriesForStoreKind("LASH").includes("ヘアカラー"));
+  const totals = serviceTotalsByCategory([visit({ category: "ヘアカラー", amount: 6000 }), visit({ category: "カラー", amount: 5000 })]);
+  assert.deepEqual([...totals], [["カラー", 11000]]);
+  assert.equal(visitCategoryLabel(visit({ category: "ヘアカラー" })), "カラー");
+  assert.deepEqual(
+    buildKarteWhere({ category: "ヘアカラー" }, "lien").where,
+    buildKarteWhere({ category: "カラー" }, "lien").where,
+  );
 });

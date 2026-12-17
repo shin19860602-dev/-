@@ -1,5 +1,5 @@
 import type { Prisma } from "@prisma/client";
-import { CATEGORY_SEPARATOR } from "./categories";
+import { CATEGORY_SEPARATOR, LEGACY_CATEGORY_NAMES } from "./categories";
 import { jstDate, jstParts } from "./date";
 
 export type KarteFilters = {
@@ -45,11 +45,14 @@ export function buildKarteWhere(filters: KarteFilters, storeId?: string): { wher
       visit.productAmount = { gt: 0 };
     } else if (filters.category) {
       // 2つ選んだ来店は「縮毛矯正／カラー」の形なので、どちら側でも一致させる（部分一致だと「LEDエクステ」等を誤って拾う）
-      visit.OR = [
-        { category: filters.category },
-        { category: { startsWith: `${filters.category}${CATEGORY_SEPARATOR}` } },
-        { category: { endsWith: `${CATEGORY_SEPARATOR}${filters.category}` } },
-      ];
+      // 以前の分類名（ヘアカラー→カラー）で保存された来店も一緒に探す
+      const current = LEGACY_CATEGORY_NAMES[filters.category] ?? filters.category;
+      const names = [current, ...Object.keys(LEGACY_CATEGORY_NAMES).filter((old) => LEGACY_CATEGORY_NAMES[old] === current)];
+      visit.OR = names.flatMap((name) => [
+        { category: name },
+        { category: { startsWith: `${name}${CATEGORY_SEPARATOR}` } },
+        { category: { endsWith: `${CATEGORY_SEPARATOR}${name}` } },
+      ]);
     }
     if (from || to) {
       const end = to ? jstParts(to) : undefined;
