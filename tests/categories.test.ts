@@ -38,7 +38,9 @@ test("店販だけの来店は「店販」で、未分類に入らない", () =>
   assert.equal(visitCategoryLabel(product), "店販");
   assert.equal(serviceTotalsByCategory([product]).size, 0);
   const both = visit({ amount: 5000, productAmount: 3000 });
-  assert.equal(visitCategoryLabel(both), "");
+  assert.equal(visitCategoryLabel(both), "店販");
+  assert.equal(visitCategoryLabel({ ...both, category: "縮毛矯正／カラー" }), "縮毛矯正・カラー・店販");
+  assert.equal(visitCategoryLabel(visit({ amount: 5000 })), "");
   assert.equal(serviceTotalsByCategory([both]).get("未分類"), 5000);
   assert.equal(visitCategoryLabel(visit({ category: "縮毛矯正／カラー" })), "縮毛矯正・カラー");
 });

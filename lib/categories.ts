@@ -66,9 +66,9 @@ export function serviceTotalsByCategory(visits: CategorizedVisit[]): Map<string,
   return totals;
 }
 
-// 一覧に出す分類名
+// 一覧に出す分類名。店販があれば、選ばなくても自動で「店販」を付ける
 export function visitCategoryLabel(v: CategorizedVisit): string {
   const categories = parseVisitCategories(v.category);
-  if (categories.length) return categories.join("・");
-  return isProductOnlyVisit(v) ? "店販" : "";
+  if ((v.productAmount ?? 0) > 0) categories.push("店販");
+  return categories.join("・");
 }
