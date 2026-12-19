@@ -88,6 +88,13 @@ export default function NewSaleForm({
       <form
         className="sale-entry-form"
         ref={formRef}
+        onSubmit={(e) => {
+          // 0円の施術（家族割など）は、入れ間違いを防ぐため登録前に一度だけ確認する
+          const data = new FormData(e.currentTarget);
+          const value = (name: string) => String(data.get(name) ?? "").trim();
+          const isZeroSale = (value("couponName") || value("menuName")) && value("amount") !== "" && Number(value("amount")) === 0 && !Number(value("pointAmount"));
+          if (isZeroSale && !confirm("技術売上0円で登録します。よろしいですか？")) e.preventDefault();
+        }}
         action={(formData) => {
           setError(null);
           setJustSaved(false);
@@ -335,7 +342,7 @@ export default function NewSaleForm({
           </div>
 
           <div>
-            <label className="form-label">技術売上（円・ポイント分を除いた金額・店販のみの場合は空欄でOK）</label>
+            <label className="form-label">技術売上（円・ポイント分を除いた金額・店販のみの場合は空欄でOK・家族割などの0円は「0」と入力）</label>
             <input
               ref={amountRef}
               className="field-input"

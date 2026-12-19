@@ -16,8 +16,15 @@ test("通常の技術売上と、ポイント併用はそのまま保存する",
   assert.deepEqual(checkTechnicalSale({ menuName: "カラー", amount: 6000, pointAmount: 2000 }), { ok: true, hasTechnical: true, amount: 6000 });
 });
 
-test("メニューがあって金額もポイントも0なら保存しない", () => {
-  assert.deepEqual(checkTechnicalSale({ menuName: "カット", amount: 0 }), { ok: false, error: "invalidAmount" });
+test("家族割などの0円施術は、0と入力されていれば保存できる", () => {
+  assert.deepEqual(checkTechnicalSale({ menuName: "家族割カット", amount: 0 }), { ok: true, hasTechnical: true, amount: 0 });
+});
+
+test("メニューがあって金額が空欄なら入れ忘れとして止める（ポイントがあれば保存できる）", () => {
+  assert.deepEqual(checkTechnicalSale({ menuName: "カット", amount: undefined }), { ok: false, error: "missingAmount" });
+  assert.deepEqual(checkTechnicalSale({ menuName: "カット", amount: undefined, pointAmount: 3000 }), { ok: true, hasTechnical: true, amount: 0 });
+  assert.deepEqual(checkTechnicalSale({ menuName: "", amount: undefined }), { ok: true, hasTechnical: false, amount: 0 });
+  assert.deepEqual(checkTechnicalSale({ menuName: "カット", amount: -1 }), { ok: false, error: "invalidAmount" });
 });
 
 test("ポイントだけでメニュー名がない場合はメニュー名を求める", () => {

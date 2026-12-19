@@ -7,7 +7,7 @@ import { requireSession } from "@/lib/session";
 import { jstDateWithTimeOf } from "@/lib/date";
 import { sanitizeDigits } from "@/lib/format";
 import { joinVisitCategories } from "@/lib/categories";
-import { checkTechnicalSale } from "@/lib/technicalSale";
+import { checkTechnicalSale, technicalSaleErrorMessage } from "@/lib/technicalSale";
 
 // 全角数字・カンマ等が混ざっていても金額として読み取る（空欄はundefined）
 const amountOf = (s?: string) => {
@@ -54,7 +54,7 @@ export async function createVisit(formData: FormData) {
   }
 
   // 技術売上合計はフォームの自動計算値をそのまま使う（クーポン・メニューを使わず直接入力された場合もこれが正になる）
-  const amountRaw = amountOf(data.amount) ?? 0;
+  const amountRaw = amountOf(data.amount);
 
   // クーポン・メニュー個別の金額欄は「技術売上合計」を自動計算するための補助で、保存されるのは
   // 名前と技術売上合計だけ。名前と金額の組み合わせでは弾かず、合計金額の有無だけで判定する。
@@ -71,7 +71,7 @@ export async function createVisit(formData: FormData) {
   // 技術売上＝ポイント以外の金額＋ポイント。全額ポイント払い（ポイント以外0円）も保存できる。
   const technical = checkTechnicalSale({ menuName: combinedMenuName, amount: amountRaw, pointAmount });
   if (!technical.ok) {
-    return { ok: false as const, error: technical.error === "missingMenu" ? "クーポンまたはメニューの名前を入力してください。" : "技術売上またはポイントの金額をご確認ください。" };
+    return { ok: false as const, error: technicalSaleErrorMessage(technical.error, "クーポンまたはメニューの名前を入力してください。") };
   }
   // 施術（技術売上）と店販は、どちらか一方だけでも登録できる（店販だけで来店するお客様もいるため）
   if (!technical.hasTechnical && !productName) {
@@ -163,12 +163,12 @@ export async function updateVisit(formData: FormData) {
   }
 
   const menuName = data.menuName || undefined;
-  const amountRaw = amountOf(data.amount) ?? 0;
+  const amountRaw = amountOf(data.amount);
 
   // 技術売上＝ポイント以外の金額＋ポイント。全額ポイント払い（ポイント以外0円）も保存できる。
   const technical = checkTechnicalSale({ menuName: menuName ?? "", amount: amountRaw, pointAmount });
   if (!technical.ok) {
-    return { ok: false as const, error: technical.error === "missingMenu" ? "施術メニューを入力してください。" : "技術売上またはポイントの金額をご確認ください。" };
+    return { ok: false as const, error: technicalSaleErrorMessage(technical.error, "施術メニューを入力してください。") };
   }
   // 施術（技術売上）と店販は、どちらか一方だけでも登録できる（店販だけで来店するお客様もいるため）
   if (!technical.hasTechnical && !productName) {
